@@ -424,7 +424,7 @@
       var rebuilt = null;
       try { rebuilt = __commentRuns(bytes, doneRuns); } catch (e) {}
       if (!rebuilt || rebuilt === bytes) return __realDone({});
-      __realDone({ body: new Uint8Array(rebuilt) });
+      __realDone({ body: new Uint8Array(__fixLabels(rebuilt)) });
     }
     // Chunk by ~3500 chars like subtitles; sequential is fine (one comment).
     var batches = [], cur = [], curLen = 0;
@@ -446,6 +446,80 @@
       });
     })();
   }
+  // --- Fix misleading comment-translate labels ---
+  // Official labels in next responses (verified live capture 2027-01-01):
+  // button 777/1/1/3/40/9/2 = "翻译成英语", translated-state string
+  // 777/1/1/3/43/3/5 = "查看原文（由 Google 翻译）". Our result is Chinese
+  // via Caiyun chain, so relabel. Exact-match only, path-restricted,
+  // length-rebuilt, fail-open. perform_comment_action carries no labels
+  // (verified), but running the same pass there is a harmless no-op.
+  var __labelTargets = {
+    '777/1/1/3/40/9/2': { '翻译成英语': '翻译成中文' },
+    '777/1/1/3/43/3/5': { '查看原文（由 Google 翻译）': '查看原文（由彩云翻译）' }
+  };
+  function __fixLabels(bytes) {
+    try {
+      var dec = new TextDecoder(), enc = new TextEncoder();
+      var probe = dec.decode(new Uint8Array(bytes));
+      if (probe.indexOf('翻译成英语') === -1 &&
+          probe.indexOf('查看原文（由 Google 翻译）') === -1) return bytes;
+      function walk(buf, path) {
+        var fields = parse(buf);
+        if (!fields) return null;
+        var changed = false;
+        for (var i = 0; i < fields.length; i++) {
+          var f = fields[i];
+          if (f.wire !== 2) continue;
+          var next = path.concat(f.num), key = next.join('/');
+          var map = __labelTargets[key];
+          if (map) {
+            var text = dec.decode(new Uint8Array(f.payload));
+            if (map[text]) {
+              f.payload = Array.prototype.slice.call(enc.encode(map[text]));
+              changed = true;
+            }
+            continue;
+          }
+          var descend = false;
+          for (var t in __labelTargets) {
+            if (t.indexOf(key + '/') === 0) { descend = true; break; }
+          }
+          if (descend) {
+            var out = walk(f.payload, next);
+            if (out === null) return null;
+            if (out !== f.payload) { f.payload = out; changed = true; }
+          }
+        }
+        return changed ? encode(fields) : buf;
+      }
+      var result = walk(bytes, []);
+      return result === null ? bytes : result;
+    } catch (e) { return bytes; }
+  }
+  function __labelFixResult(result) {
+    try {
+      if (!/\/youtubei\/v1\/next(\?|$)/.test(__ttUrl)) return result;
+      var raw = result && result.body != null ? result.body
+        : ($response.bodyBytes != null ? $response.bodyBytes : $response.body);
+      if (typeof raw === 'string') {
+        if (raw.indexOf('翻译成英语') === -1 &&
+            raw.indexOf('查看原文（由 Google 翻译）') === -1) return result;
+        var nextS = {};
+        if (result) for (var k in result) nextS[k] = result[k];
+        nextS.body = raw.split('翻译成英语').join('翻译成中文')
+          .split('查看原文（由 Google 翻译）').join('查看原文（由彩云翻译）');
+        return nextS;
+      }
+      var bytes = __toBytes(raw);
+      if (!bytes) return result;
+      var out = __fixLabels(bytes);
+      if (out === bytes) return result;
+      var next = {};
+      if (result) for (var k2 in result) next[k2] = result[k2];
+      next.body = new Uint8Array(out);
+      return next;
+    } catch (e) { return result; }
+  }
   if (__commentMatch) {
     globalThis.$done = function () {};
     try { __translateComment(); }
@@ -460,7 +534,7 @@
   globalThis.$done = function (result) {
     if (__finished) return;
     __finished = true;
-    __realDone(__strip(result || {}));
+    __realDone(__labelFixResult(__strip(result || {})));
   };
   }
   globalThis.__ytCombinedFallback = function (e) {
