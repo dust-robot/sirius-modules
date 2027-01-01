@@ -72,13 +72,27 @@ def loon() -> str:
     return "\n".join(lines)
 
 def quantumultx() -> str:
-    # QX has no module arguments; defaults baked in. Binary body support unverified.
+    # QX has no module arguments: script defaults apply, and the sync
+    # script patches upstream captionLang default to zh-Hans, so Chinese
+    # captions/comments work with no argument. blockUpload=true,
+    # blockImmersive=true, blockShorts=false are upstream defaults.
+    # Binary body support unverified on device.
+    # filter_local policy name "proxy" is QX's built-in proxy policy;
+    # rename if your config uses a custom policy group. QUIC/UDP reject
+    # has no QX filter equivalent here (host rules are TCP-oriented).
+    _pat, _, _repl = REWRITES[4].rpartition(" ")
+    ctier = f"{_pat.rsplit(' ', 1)[0]} url 302 {_pat.rsplit(' ', 1)[1]}"
     lines = [
         "# Sirius YouTube Premium (Quantumult X snippet)",
-        "# Paste into [rewrite_local] / [mitm] of your QX config, or subscribe as rewrite.",
-        "# No argument support: captionLang=off blockUpload=true blockImmersive=false blockShorts=true",
+        "# Paste sections into your QX config, or subscribe as rewrite.",
+        "# No arguments: captionLang defaults to zh-Hans in the script.",
+        "[filter_local]",
+        "host, api.interpreter.caiyunai.com, proxy",
+        "host, translate.volcengine.com, proxy",
+        "",
         "[rewrite_local]",
         *[r.replace(" _ reject-200", " url reject-200") for r in REWRITES[:4]],
+        ctier,
         f"{PATTERN} url script-response-body {SCRIPT_URL}",
         "",
         "[mitm]",
@@ -88,10 +102,22 @@ def quantumultx() -> str:
     return "\n".join(lines)
 
 def stash() -> str:
+    # Stash override (Clash-like rules + http url-rewrite per stash.wiki).
+    # Policy name "Proxy" must exist in the user's profile; rename if not.
+    # captionLang baked to zh-Hans (edit argument to change/disable).
+    # Unverified on device.
     lines = [
         "name: 'Sirius YouTube Premium'",
         "desc: 'Youtube Ad Full blocker with PIP player'",
+        "rules:",
+        "  - 'AND,((DOMAIN-SUFFIX,googlevideo.com),(NETWORK,UDP)),REJECT'",
+        "  - 'AND,((DOMAIN,youtubei.googleapis.com),(NETWORK,UDP)),REJECT'",
+        "  - 'DOMAIN,api.interpreter.caiyunai.com,Proxy'",
+        "  - 'DOMAIN,translate.volcengine.com,Proxy'",
         "http:",
+        "  url-rewrite:",
+        *[f"    - '{r.replace(' _ reject-200', ' - reject-200')}'" for r in REWRITES[:4]],
+        f"    - '{REWRITES[4]}'",  # already "pattern replacement 302"
         "  mitm:",
         "    - '-redirector*.googlevideo.com'",
         "    - '*.googlevideo.com'",
@@ -105,7 +131,7 @@ def stash() -> str:
         "      require-body: true",
         "      binary-mode: true",
         "      timeout: 60",
-        "      argument: '{\"captionLang\":\"off\",\"blockUpload\":true,\"blockImmersive\":false,\"blockShorts\":true}'",
+        "      argument: '{\"captionLang\":\"zh-Hans\",\"blockUpload\":true,\"blockImmersive\":false,\"blockShorts\":true}'",
         "script-providers:",
         "  youtube.response:",
         f"    url: {SCRIPT_URL}",

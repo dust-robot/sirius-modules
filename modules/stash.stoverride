@@ -1,6 +1,17 @@
 name: 'Sirius YouTube Premium'
 desc: 'Youtube Ad Full blocker with PIP player'
+rules:
+  - 'AND,((DOMAIN-SUFFIX,googlevideo.com),(NETWORK,UDP)),REJECT'
+  - 'AND,((DOMAIN,youtubei.googleapis.com),(NETWORK,UDP)),REJECT'
+  - 'DOMAIN,api.interpreter.caiyunai.com,Proxy'
+  - 'DOMAIN,translate.volcengine.com,Proxy'
 http:
+  url-rewrite:
+    - '^https?:\/\/[\w-]+\.googlevideo\.com\/(?!(dclk_video_ads|videoplayback\?)).+&oad - reject-200'
+    - '^https?:\/\/(www|s)\.youtube\.com\/api\/stats\/ads - reject-200'
+    - '^https?:\/\/(www|s)\.youtube\.com\/(pagead|ptracking) - reject-200'
+    - '^https?:\/\/s\.youtube\.com\/api\/stats\/qoe\?adcontext - reject-200'
+    - '(^https?:\/\/[\w-]+\.googlevideo\.com\/(?!dclk_video_ads).+?)&ctier=L(&.+?),ctier,(.+) $1$2$3 302'
   mitm:
     - '-redirector*.googlevideo.com'
     - '*.googlevideo.com'
@@ -14,7 +25,7 @@ http:
       require-body: true
       binary-mode: true
       timeout: 60
-      argument: '{"captionLang":"off","blockUpload":true,"blockImmersive":false,"blockShorts":true}'
+      argument: '{"captionLang":"zh-Hans","blockUpload":true,"blockImmersive":false,"blockShorts":true}'
 script-providers:
   youtube.response:
     url: https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js

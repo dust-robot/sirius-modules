@@ -155,9 +155,6 @@
     });
     return changed ? encode(fields) : buf;
   }
-  function strip(bytes) {
-    return process(bytes, 0);
-  }
   function __toBytes(raw) {
     if (!raw || raw.length === 0 || typeof raw === 'string') return null;
     if (raw instanceof Uint8Array) return raw;
@@ -174,7 +171,7 @@
         : ($response.bodyBytes != null ? $response.bodyBytes : $response.body);
       var bytes = __toBytes(raw);
       if (!bytes || !isAd(bytes)) return result;
-      var out = strip(bytes);
+      var out = process(bytes, 0);
       if (out === bytes) return result;
       var next = {};
       if (result) for (var k in result) next[k] = result[k];
@@ -247,7 +244,7 @@
   }
   function __httpPost(url, headers, body, cb) {
     try {
-      $httpClient.post({ url: url, headers: headers, body: body, timeout: 20 },
+      $httpClient.post({ url: url, headers: headers, body: body, timeout: 12 },
         function (err, resp, data) {
           if (err || !resp || resp.status !== 200) return cb(null);
           cb(typeof data === 'string' ? data
@@ -255,7 +252,8 @@
         });
     } catch (e) { cb(null); }
   }
-  // Primary: Caiyun (works from datacenter IPs, batch array, ~4k chars/req).
+  // Second fallback: Caiyun (demo token, batch array, ~4k chars/req;
+  // suspected rate-limiting 2027-01-01, hence not primary).
   function __caiyun(lines, src, cb) {
     var type = (src && src !== 'zh-Hans' && src !== 'zh-Hant')
       ? src.split('-')[0] + '2zh' : 'auto2zh';
@@ -273,7 +271,7 @@
         cb(null);
       });
   }
-  // Second fallback: Volcengine (no key, newline batch, <=30 lines/req).
+  // Primary: Volcengine (no key, newline batch, <=30 lines/req).
   function __volcengine(lines, src, cb) {
     var lang = src ? src.split('-')[0] : 'auto';
     var chunks = [];
@@ -308,7 +306,7 @@
       '&tl=' + encodeURIComponent(tl) + '&dt=t&q=' +
       encodeURIComponent(lines.join('\n@@@\n'));
     try {
-      $httpClient.get({ url: url, timeout: 20 }, function (err, resp, data) {
+      $httpClient.get({ url: url, timeout: 12 }, function (err, resp, data) {
         if (err || !resp || resp.status !== 200) return cb(null);
         try {
           var text = (typeof data === 'string' ? data
@@ -320,6 +318,47 @@
         cb(null);
       });
     } catch (e) { cb(null); }
+  }
+  // Split overlong lines into <=1000-char segments (sentence/space
+  // boundary preferred) so one huge line cannot blow a whole batch
+  // (Volcengine line limits / Caiyun 413). rebuild() rejoins segments,
+  // restoring a space only where the original split consumed one.
+  function __expandLines(lines) {
+    var flat = [], meta = [];
+    lines.forEach(function (line) {
+      var segs = [], rest = line;
+      while (rest.length > 1000) {
+        var cut = -1;
+        var window = rest.slice(0, 1000);
+        var m = window.match(/[\s\S]*[.!?。！？;；]\s/);
+        if (m && m[0].length > 200) cut = m[0].length;
+        else {
+          var sp = window.lastIndexOf(' ');
+          cut = sp > 200 ? sp + 1 : 1000;
+        }
+        segs.push(rest.slice(0, cut));
+        rest = rest.slice(cut);
+      }
+      segs.push(rest);
+      meta.push(segs.map(function (seg, i) {
+        flat.push(seg.trim());
+        return /\s$/.test(seg) && i < segs.length - 1 ? ' ' : '';
+      }));
+    });
+    return {
+      flat: flat,
+      rebuild: function (translated) {
+        var pos = 0;
+        return meta.map(function (seps) {
+          var out = '';
+          seps.forEach(function (sep, i) {
+            out += (translated[pos] != null ? translated[pos] : flat[pos]) + sep;
+            pos++;
+          });
+          return out;
+        });
+      }
+    };
   }
   function __translateBatch(lines, src, target, cb) {
     if (target.indexOf('zh') === 0) {
@@ -345,8 +384,9 @@
     parsed.cues.forEach(function (cue) {
       if (!(cue.text in seen)) { seen[cue.text] = uniq.length; uniq.push(cue.text); }
     });
+    var expanded = __expandLines(uniq);
     var batches = [], cur = [], curLen = 0;
-    uniq.forEach(function (line) {
+    expanded.flat.forEach(function (line) {
       if (cur.length && curLen + line.length > 3500) {
         batches.push(cur); cur = []; curLen = 0;
       }
@@ -355,18 +395,20 @@
     if (cur.length) batches.push(cur);
     var results = new Array(batches.length), pending = batches.length;
     var next = 0, running = 0, doneAll = false;
-    var guard = setTimeout(function () { finish(); }, 50000);
+    var guard = setTimeout(function () { finish(); }, 45000);
     function finish() {
       if (doneAll) return;
       doneAll = true;
       clearTimeout(guard);
-      var map = {}, pos = 0;
+      var flatOut = [];
       batches.forEach(function (batch, bi) {
         batch.forEach(function (line, li) {
-          map[line] = (results[bi] && results[bi][li]) || line;
-          pos++;
+          flatOut.push((results[bi] && results[bi][li]) || line);
         });
       });
+      var uniqOut = expanded.rebuild(flatOut);
+      var map = {};
+      uniq.forEach(function (line, i) { map[line] = uniqOut[i]; });
       var translated = parsed.cues.map(function (cue) { return map[cue.text]; });
       __realDone({ body: __rebuild(parsed, translated) });
     }
@@ -454,13 +496,14 @@
     var todo = lines.filter(function (l) { return /[A-Za-z]/.test(l); });
     if (!todo.length) return __realDone({});
     __asyncPending = true;
-    var guard = setTimeout(function () { finish(null); }, 50000);
+    var guard = setTimeout(function () { finish(null); }, 45000);
     function finish(out) {
       if (__finished) return;
       __finished = true;
       __asyncPending = false;
       clearTimeout(guard);
-      if (!out || out.length !== todo.length) return __realDone({});
+      if (!out || out.length !== expanded.flat.length) return __realDone({});
+      out = expanded.rebuild(out);
       var ti = 0;
       var doneLines = lines.map(function (l) {
         return /[A-Za-z]/.test(l) ? out[ti++] : l;
@@ -476,8 +519,9 @@
       __realDone({ body: __fixLabels(rebuilt) });
     }
     // Chunk by ~3500 chars like subtitles; sequential is fine (one comment).
+    var expanded = __expandLines(todo);
     var batches = [], cur = [], curLen = 0;
-    todo.forEach(function (line) {
+    expanded.flat.forEach(function (line) {
       if (cur.length && curLen + line.length > 3500) {
         batches.push(cur); cur = []; curLen = 0;
       }
@@ -499,7 +543,7 @@
   // Official labels in next responses (verified live capture 2027-01-01):
   // button 777/1/1/3/40/9/2 = "翻译成英语", translated-state string
   // 777/1/1/3/43/3/5 = "查看原文（由 Google 翻译）". Our result is Chinese
-  // via Caiyun chain, so relabel. Exact-match only, path-restricted,
+  // via Volcengine-first chain, so relabel. Exact-match only, path-restricted,
   // length-rebuilt, fail-open. perform_comment_action carries no labels
   // (verified), but running the same pass there is a harmless no-op.
   var __labelTargets = {
@@ -601,70 +645,25 @@
   }
   function __injectButtons(bytes) {
     try {
+      // Byte probe: field 777 tag (varint 6218). No comments, no parse.
+      if (__indexOfBytes(bytes, [202, 48]) === -1) return bytes;
       var dec = new TextDecoder(), enc = new TextEncoder();
-      // Each comment is its own 777/1/1/3 branch, so pre-scan the whole
-      // response for a sibling template before injecting anywhere.
-      var __tmpl = null;
-      (function scan() {
-        var t = parse(bytes); if (!t) return;
-        t.forEach(function (f777) {
-          if (__tmpl || f777.num !== 777 || f777.wire !== 2) return;
-          var l1 = parse(f777.payload); if (!l1) return;
-          l1.forEach(function (f1) {
-            if (__tmpl || f1.num !== 1 || f1.wire !== 2) return;
-            var l2 = parse(f1.payload); if (!l2) return;
-            l2.forEach(function (f1b) {
-              if (__tmpl || f1b.num !== 1 || f1b.wire !== 2) return;
-              var items = parse(f1b.payload); if (!items) return;
-              items.forEach(function (item) {
-                if (__tmpl || item.num !== 3 || item.wire !== 2) return;
-                var itemFields = parse(item.payload); if (!itemFields) return;
-                var c40 = __getFld(itemFields, 40); if (!c40) return;
-                var cFields = parse(c40); if (!cFields) return;
-                var btn = __getFld(cFields, 9); if (!btn) return;
-                var btnFields = parse(btn); if (!btnFields) return;
-                var action = __getFld(btnFields, 1); if (!action) return;
-                var actFields = parse(action); if (!actFields) return;
-                var inner = __getFld(actFields, 169495254); if (!inner) return;
-                var innerFields = parse(inner); if (!innerFields) return;
-                var track = __getFld(innerFields, 2);
-                var tokWrap = __getFld(innerFields, 65929205);
-                if (!track || !tokWrap) return;
-                var tokFields = parse(tokWrap); if (!tokFields) return;
-                var tok = __getFld(tokFields, 1); if (!tok) return;
-                try {
-                  var tokStr = dec.decode(tok).split('%3D').join('=');
-                  var bin = atob(tokStr.split('-').join('+').split('_').join('/'));
-                  var raw = [];
-                  for (var i = 0; i < bin.length; i++) raw.push(bin.charCodeAt(i));
-                  var tokProto = parse(raw); if (!tokProto) return;
-                  var f31 = __getFld(tokProto, 31); if (!f31) return;
-                  var f31Fields = parse(f31); if (!f31Fields) return;
-                  var sess = __getFld(f31Fields, 6); if (!sess) return;
-                  __tmpl = { tracking: track, session: sess };
-                } catch (e) {}
-              });
-            });
-          });
-        });
-      })();
+      // Single collecting pass: parse each level once, remember branch
+      // refs + comment fields, and capture a sibling template (tracking
+      // + session) wherever it appears (pinned comment may precede it).
+      var tracking = null, session = null;
+      var branches = [];
       var top = parse(bytes);
       if (!top) return bytes;
-      var changedTop = false;
       top.forEach(function (f777) {
         if (f777.num !== 777 || f777.wire !== 2) return;
         var l1 = parse(f777.payload); if (!l1) return;
-        var changed1 = false;
         l1.forEach(function (f1) {
           if (f1.num !== 1 || f1.wire !== 2) return;
           var l2 = parse(f1.payload); if (!l2) return;
-          var changed2 = false;
           l2.forEach(function (f1b) {
             if (f1b.num !== 1 || f1b.wire !== 2) return;
             var items = parse(f1b.payload); if (!items) return;
-            // First pass: template (tracking + session) from sibling.
-            var tracking = __tmpl && __tmpl.tracking,
-                session = __tmpl && __tmpl.session;
             var comments = [];
             items.forEach(function (item) {
               if (item.num !== 3 || item.wire !== 2) return;
@@ -680,7 +679,8 @@
               var inner = __getFld(actFields, 169495254); if (!inner) return;
               var innerFields = parse(inner); if (!innerFields) return;
               var track = __getFld(innerFields, 2);
-              var tokWrap = __getFld(innerFields, 65929205); if (!track || !tokWrap) return;
+              var tokWrap = __getFld(innerFields, 65929205);
+              if (!track || !tokWrap) return;
               var tokFields = parse(tokWrap); if (!tokFields) return;
               var tok = __getFld(tokFields, 1); if (!tok) return;
               try {
@@ -695,82 +695,90 @@
                 tracking = track; session = sess;
               } catch (e) {}
             });
-            if (!comments.length) return;
-            if (tracking && session) {
-              try {
-                if (typeof $persistentStore !== 'undefined')
-                  $persistentStore.write(JSON.stringify({
-                    t: __b64url(tracking), s: __b64url(session)
-                  }), 'sirius-yt-comment-btn');
-              } catch (e) {}
-            } else {
-              try {
-                var saved = typeof $persistentStore !== 'undefined' &&
-                  $persistentStore.read('sirius-yt-comment-btn');
-                if (saved) {
-                  var obj = JSON.parse(saved);
-                  var un = function (str) {
-                    var bin = atob(str.split('%3D').join('=')
-                      .split('-').join('+').split('_').join('/'));
-                    var arr = [];
-                    for (var i = 0; i < bin.length; i++) arr.push(bin.charCodeAt(i));
-                    return arr;
-                  };
-                  tracking = un(obj.t); session = un(obj.s);
-                }
-              } catch (e) {}
-            }
-            if (!tracking || !session) return;
-            var changedItems = false;
-            comments.forEach(function (cm) {
-              var cFields = cm.cFields;
-              var has7 = cFields.some(function (f) { return f.num === 7; });
-              var has9 = cFields.some(function (f) { return f.num === 9; });
-              if (has7 || has9) return;
-              var props = __getFld(cFields, 2); if (!props) return;
-              var propFields = parse(props); if (!propFields) return;
-              var id = __getFld(propFields, 1);
-              var wrapper = __getFld(propFields, 3);
-              if (!id || !wrapper) return;
-              var wrapFields = parse(wrapper); if (!wrapFields) return;
-              var body = __getFld(wrapFields, 1); if (!body) return;
-              var text = dec.decode(body);
-              if (!text.trim() || !__needsButton(text)) return;
-              var idStr = dec.decode(id);
-              var f31 = encode([
-                __fld(2, id),
-                __fld(3, encode([__fld(1, wrapper)])),
-                __fld(4, enc.encode('en')),
-                __varFld(5, idStr.indexOf('.') !== -1 ? 1 : 0),
-                __fld(6, session)
-              ]);
-              var token = __b64url(encode([__varFld(1, 22), __fld(31, f31)]));
-              var action = encode([__fld(169495254, encode([
-                __fld(2, tracking),
-                __fld(65929205, encode([
-                  __fld(1, enc.encode(token))
-                ]))
-              ]))]);
-              var button = encode([
-                __fld(1, action),
-                __fld(2, enc.encode('翻译成中文'))
-              ]);
-              var pos = cFields.length;
-              for (var i = 0; i < cFields.length; i++)
-                if (cFields[i].num > 9) { pos = i; break; }
-              cFields.splice(pos, 0, __varFld(7, 1), __fld(9, button));
-              // Write back 40 into item.
-              cm.itemFields.forEach(function (f) {
-                if (f.num === 40 && f.wire === 2) f.payload = encode(cFields);
-              });
-              cm.item.payload = encode(cm.itemFields);
-              changedItems = true;
-            });
-            if (changedItems) { f1b.payload = encode(items); changed2 = true; }
+            if (comments.length)
+              branches.push({ f777: f777, l1: l1, f1: f1, l2: l2,
+                f1b: f1b, items: items, comments: comments });
           });
-          if (changed2) { f1.payload = encode(l2); changed1 = true; }
         });
-        if (changed1) { f777.payload = encode(l1); changedTop = true; }
+      });
+      if (!branches.length) return bytes;
+      if (tracking && session) {
+        try {
+          if (typeof $persistentStore !== 'undefined')
+            $persistentStore.write(JSON.stringify({
+              t: __b64url(tracking), s: __b64url(session)
+            }), 'sirius-yt-comment-btn');
+        } catch (e) {}
+      } else {
+        try {
+          var saved = typeof $persistentStore !== 'undefined' &&
+            $persistentStore.read('sirius-yt-comment-btn');
+          if (saved) {
+            var obj = JSON.parse(saved);
+            var un = function (str) {
+              var bin = atob(str.split('%3D').join('=')
+                .split('-').join('+').split('_').join('/'));
+              var arr = [];
+              for (var i = 0; i < bin.length; i++) arr.push(bin.charCodeAt(i));
+              return arr;
+            };
+            tracking = un(obj.t); session = un(obj.s);
+          }
+        } catch (e) {}
+      }
+      if (!tracking || !session) return bytes;
+      var changedTop = false;
+      branches.forEach(function (br) {
+        var changedItems = false;
+        br.comments.forEach(function (cm) {
+          var cFields = cm.cFields;
+          var has7 = cFields.some(function (f) { return f.num === 7; });
+          var has9 = cFields.some(function (f) { return f.num === 9; });
+          if (has7 || has9) return;
+          var props = __getFld(cFields, 2); if (!props) return;
+          var propFields = parse(props); if (!propFields) return;
+          var id = __getFld(propFields, 1);
+          var wrapper = __getFld(propFields, 3);
+          if (!id || !wrapper) return;
+          var wrapFields = parse(wrapper); if (!wrapFields) return;
+          var body = __getFld(wrapFields, 1); if (!body) return;
+          var text = dec.decode(body);
+          if (!text.trim() || !__needsButton(text)) return;
+          var idStr = dec.decode(id);
+          var f31 = encode([
+            __fld(2, id),
+            __fld(3, encode([__fld(1, wrapper)])),
+            __fld(4, enc.encode('en')),
+            __varFld(5, idStr.indexOf('.') !== -1 ? 1 : 0),
+            __fld(6, session)
+          ]);
+          var token = __b64url(encode([__varFld(1, 22), __fld(31, f31)]));
+          var action = encode([__fld(169495254, encode([
+            __fld(2, tracking),
+            __fld(65929205, encode([
+              __fld(1, enc.encode(token))
+            ]))
+          ]))]);
+          var button = encode([
+            __fld(1, action),
+            __fld(2, enc.encode('翻译成中文'))
+          ]);
+          var pos = cFields.length;
+          for (var i = 0; i < cFields.length; i++)
+            if (cFields[i].num > 9) { pos = i; break; }
+          cFields.splice(pos, 0, __varFld(7, 1), __fld(9, button));
+          cm.itemFields.forEach(function (f) {
+            if (f.num === 40 && f.wire === 2) f.payload = encode(cFields);
+          });
+          cm.item.payload = encode(cm.itemFields);
+          changedItems = true;
+        });
+        if (changedItems) {
+          br.f1b.payload = encode(br.items);
+          br.f1.payload = encode(br.l2);
+          br.f777.payload = encode(br.l1);
+          changedTop = true;
+        }
       });
       return changedTop ? encode(top) : bytes;
     } catch (e) { return bytes; }
@@ -811,7 +819,10 @@
         if (a && a.captionLang) return a.captionLang;
       }
     } catch (e) {}
-    return 'off';
+    // No usable $argument (Quantumult X has no module arguments):
+    // default zh-Hans, matching the sync-patched upstream default.
+    // Platforms passing captionLang explicitly (incl. off) are honored.
+    return 'zh-Hans';
   }
   function __fixRenderer(payload, lang) {
     var fields = parse(payload);

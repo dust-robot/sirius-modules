@@ -14,6 +14,16 @@ assert "captionLang" in upstream and len(upstream) > 50000, "upstream looks wron
 # YouTube tlang returns 429 abuse page from datacenter/airport exits.
 assert upstream.count("&tlang=") == 1, "upstream tlang injection changed; review head.js"
 upstream = upstream.replace("&tlang=", "&xlang=")
+# Sirius: platforms without module arguments (Quantumult X) must still
+# get Chinese captions; modules passing captionLang explicitly (incl.
+# off) override this default via $argument.
+assert upstream.count('captionLang:"off"') == 1, "upstream captionLang default changed; review"
+upstream = upstream.replace('captionLang:"off"', 'captionLang:"zh-Hans"')
+# Guard the contract head.js relies on: $argument params, argument names,
+# and endpoint keywords in upstream dispatch.
+for token in ("$argument", "blockShorts", "blockUpload", "blockImmersive",
+              "browse", "player", "next", "guide", "get_watch"):
+    assert token in upstream, f"upstream missing {token}; review head.js"
 combined = head.rstrip() + "\n" + upstream.rstrip() + tail
 out = ROOT / "script/youtube.response.js"
 old = out.read_text() if out.exists() else ""

@@ -7,8 +7,8 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 - 视频广告去除、后台播放、画中画（基于 Maasea YouTube Enhance 脚本）
 - 首页赞助商广告去除（`streaming_browse` 接口，含整段广告字段）
 - Shorts 屏蔽、上传按钮屏蔽（可开关）
-- 字幕翻译（可选，默认关；外部翻译接口，不依赖 YouTube tlang，不怕 429）
-- 评论翻译：点官方「翻译成英语」后自动转成中文（外部翻译接口）
+- 字幕翻译（外部翻译接口火山→彩云→Google gtx，不依赖 YouTube tlang，不怕 429；captionLang 设为 zh-Hans 后默认显示中文字幕，可手动切换其他字幕轨；无参数平台默认 zh-Hans）
+- 评论翻译：点「翻译成中文」后自动转成中文（外部翻译接口，标签已修正）；英文等无官方按钮的评论自动注入同款按钮（中文评论不注入）
 - QUIC 阻断（googlevideo / youtubei 的 UDP 拒绝，逼走 TCP 才能解密）
 - 广告统计/追踪请求拦截
 
@@ -22,8 +22,6 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 | blockShorts | true | 屏蔽 Shorts |
 
 ## 安装
-
-> 发布前先把 `tools/generate.py` 里的 `dust-robot`/`sirius-modules` 改成你的 GitHub 用户名和仓库名，重新运行生成，再推送。模块里的脚本地址目前是占位符。
 
 各平台模块在 `modules/` 目录，链接格式：
 `https://raw.githubusercontent.com/dust-robot/sirius-modules/main/modules/<文件>`
@@ -41,9 +39,16 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 
 - **FlClash**：已真机验证（Concord 核心，v0.9.8-pre.1+2）。
 - **Surge / Shadowrocket**：按 Surge 官方手册 http-response 脚本格式与 Maasea 上游 sgmodule 写法生成，未在 iOS 真机验证。iOS 版 YouTube 接口与安卓可能不同，`streaming_browse` 是否存在需实测。
-- **Loon**：按 Loon 官方插件文档与社区插件写法生成；`argument=[{name}]` 传参形式未真机验证，脚本收到参数的格式可能需适配。
-- **Quantumult X**：按社区 rewrite 写法生成；QX 无模块参数，默认值已写死；二进制响应体（binary body）支持未验证，protobuf 改写可能不生效。
-- **Stash**：按 Stash 官方 override 文档生成；URL Rewrite 与 QUIC 阻断规则未包含（Stash 写法不同），只含 MITM + 脚本，未真机验证。
+- **Loon**：按 Loon 官方插件文档与社区插件写法生成；`argument=[{name}]` 传参形式未真机验证。脚本对无法解析的参数回退 captionLang=zh-Hans，中文功能不依赖传参成功；开关类参数可能不生效。
+- **Quantumult X**：按社区 rewrite/filter 写法生成；QX 无模块参数，脚本默认 captionLang=zh-Hans（中文开），blockUpload/blockImmersive/blockShorts 用上游默认（true/true/false）。含翻译域名 filter 规则（策略名 `proxy`，自定义策略组需改名）与 ctier 302 重写；QUIC/UDP 阻断无 QX 等价写法未包含；二进制响应体支持未验证，protobuf 改写可能不生效。
+- **Stash**：按 Stash 官方 override 文档生成；含 Clash 式 rules（QUIC 阻断 + 翻译域名，策略名 `Proxy` 须在配置中存在）与 http url-rewrite（含 ctier 302）；captionLang 写死 zh-Hans（改 argument 可关）。未真机验证。
+
+## 已知限制
+
+- 脚本 `max-size=4194304`（4MiB）：响应超过上限时脚本不运行、广告可能回归；这是与 Concord BodyPool 内存预算的权衡（`max-size=-1` 会占满预算导致翻译请求失败，真机实证）。
+- 翻译接口为免费公共接口（火山无 key 接口、彩云 demo token），可能限流或失效；三级回退（火山→彩云→Google gtx）全失败时显示原文。
+- 评论注入按钮的 token 结构、字幕 renderer 字段均为 YouTube 内部结构，App 更新后可能失效；失效时 fail-open 显示原文，不影响播放。
+- 韩/俄等非英文无官方按钮评论也会注入按钮，未真机验证。
 
 ## 结构
 
