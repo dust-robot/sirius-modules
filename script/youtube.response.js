@@ -86,7 +86,8 @@
         var section = parse(f.payload);
         if (!section) return;
         var kept = section.filter(function (item) {
-          var meta={2:1,4:1,13:1,23:1,29:1,31:1,47:1,48:1}; return !(item.wire===2 && !meta[item.num] && isAd(item.payload));
+          var meta = {2:1,4:1,13:1,23:1,29:1,31:1,47:1,48:1};
+          return !(item.wire === 2 && !meta[item.num] && isAd(item.payload));
         });
         if (kept.length !== section.length) {
           f.payload = encode(kept);
