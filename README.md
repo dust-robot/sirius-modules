@@ -8,6 +8,7 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 - 首页赞助商广告去除（`streaming_browse` 接口，含整段广告字段）
 - Shorts 屏蔽、上传按钮屏蔽（可开关）
 - 字幕翻译（可选，默认关；外部翻译接口，不依赖 YouTube tlang，不怕 429）
+- 评论翻译：点官方「翻译成英语」后自动转成中文（外部翻译接口）
 - QUIC 阻断（googlevideo / youtubei 的 UDP 拒绝，逼走 TCP 才能解密）
 - 广告统计/追踪请求拦截
 

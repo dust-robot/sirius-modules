@@ -16,7 +16,7 @@ DOMAIN,translate.volcengine.com,Proxy
 (^https?:\/\/[\w-]+\.googlevideo\.com\/(?!dclk_video_ads).+?)&ctier=L(&.+?),ctier,(.+) $1$2$3 302
 
 [Script]
-youtube.response = type=http-response,pattern=^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch)|(www|s)\.youtube\.com\/api\/timedtext)(\?(.*))?$,requires-body=1,max-size=4194304,binary-body-mode=1,timeout=60,script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js,argument="{"captionLang":"{{{captionLang}}}","blockUpload":{{{blockUpload}}},"blockImmersive":{{{blockImmersive}}},"blockShorts":{{{blockShorts}}}}"
+youtube.response = type=http-response,pattern=^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s)\.youtube\.com\/api\/timedtext)(\?(.*))?$,requires-body=1,max-size=4194304,binary-body-mode=1,timeout=60,script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js,argument="{"captionLang":"{{{captionLang}}}","blockUpload":{{{blockUpload}}},"blockImmersive":{{{blockImmersive}}},"blockShorts":{{{blockShorts}}}}"
 
 [MITM]
 hostname = %APPEND% -redirector*.googlevideo.com,*.googlevideo.com,www.youtube.com,s.youtube.com,youtubei.googleapis.com

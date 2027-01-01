@@ -8,7 +8,7 @@ http:
     - 's.youtube.com'
     - 'youtubei.googleapis.com'
   script:
-    - match: '^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch)|(www|s)\.youtube\.com\/api\/timedtext)(\?(.*))?$'
+    - match: '^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s)\.youtube\.com\/api\/timedtext)(\?(.*))?$'
       name: youtube.response
       type: response
       require-body: true

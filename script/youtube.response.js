@@ -329,7 +329,128 @@
     if (!batches.length) return __realDone({});
     pump();
   }
-  if (__ttMatch) {
+  // --- Comment click-to-translate -> Chinese ---
+  // Official button returns English text at protobuf path
+  // 777/1/1/3/40/10/1 (verified live captures 2027-01-01, 6 samples).
+  // Sibling 777/1/1/1 is an opaque token, /2 varint, /4 unknown: untouched.
+  // Only act when response metadata says PerformTranslate, so like/dislike
+  // etc. perform_comment_action responses pass through byte-identical.
+  var __commentMatch = /\/youtubei\/v1\/comment\/perform_comment_action(\?|$)/.test(__ttUrl);
+  var __asyncPending = false;
+  function __commentRuns(bytes, translated) {
+    // translated=null: collect run texts. Else rebuild consuming queue.
+    var queue = translated ? translated.slice() : null;
+    var collected = [];
+    function walk(buf, path) {
+      var fields = parse(buf);
+      if (!fields) return null;
+      var changed = false;
+      for (var i = 0; i < fields.length; i++) {
+        var f = fields[i];
+        if (f.wire !== 2) continue;
+        var next = path.concat(f.num);
+        var key = next.join('/');
+        if (key === '777/1/1/3/40/10/1') {
+          var text;
+          try { text = new TextDecoder().decode(new Uint8Array(f.payload)); }
+          catch (e) { return null; }
+          if (!text || !/[A-Za-z]/.test(text)) continue;
+          if (queue) {
+            if (!queue.length) return null;
+            f.payload = Array.prototype.slice.call(
+              new TextEncoder().encode(queue.shift()));
+            changed = true;
+          } else collected.push(text);
+        } else if ('777/1/1/3/40/10'.indexOf(key) === 0 &&
+                   '777/1/1/3/40/10'.length >= key.length &&
+                   ('777/1/1/3/40/10' === key ||
+                    '777/1/1/3/40/10'.charAt(key.length) === '/')) {
+          // Only descend along the verified path prefix.
+          if (key.split('/').length <= 6) {
+            var out = walk(f.payload, next);
+            if (out === null) return null;
+            if (out !== f.payload) { f.payload = out; changed = true; }
+          }
+        }
+      }
+      return changed ? encode(fields) : buf;
+    }
+    var result = walk(bytes, []);
+    if (result === null) return null;
+    if (queue) return queue.length ? null : result;
+    return collected;
+  }
+  function __translateComment() {
+    var raw = $response.bodyBytes != null ? $response.bodyBytes : $response.body;
+    var bytes = __toBytes(raw);
+    if (!bytes) return __realDone({});
+    var marker = 'PerformTranslate';
+    var hasMarker = false;
+    outer: for (var i = 0; i + marker.length <= bytes.length; i++) {
+      for (var j = 0; j < marker.length; j++) {
+        if (bytes[i + j] !== marker.charCodeAt(j)) continue outer;
+      }
+      hasMarker = true; break;
+    }
+    if (!hasMarker) return __realDone({});
+    var runs = __commentRuns(bytes, null);
+    if (!runs || !runs.length) return __realDone({});
+    // Translate line by line to preserve comment line breaks.
+    var lines = [], shape = [];
+    runs.forEach(function (run) {
+      var parts = run.split('\n');
+      shape.push(parts.length);
+      parts.forEach(function (p) { lines.push(p); });
+    });
+    var todo = lines.filter(function (l) { return /[A-Za-z]/.test(l); });
+    if (!todo.length) return __realDone({});
+    __asyncPending = true;
+    var guard = setTimeout(function () { finish(null); }, 50000);
+    function finish(out) {
+      if (__finished) return;
+      __finished = true;
+      __asyncPending = false;
+      clearTimeout(guard);
+      if (!out || out.length !== todo.length) return __realDone({});
+      var ti = 0;
+      var doneLines = lines.map(function (l) {
+        return /[A-Za-z]/.test(l) ? out[ti++] : l;
+      });
+      var doneRuns = [], off = 0;
+      shape.forEach(function (n) {
+        doneRuns.push(doneLines.slice(off, off + n).join('\n'));
+        off += n;
+      });
+      var rebuilt = null;
+      try { rebuilt = __commentRuns(bytes, doneRuns); } catch (e) {}
+      if (!rebuilt || rebuilt === bytes) return __realDone({});
+      __realDone({ body: new Uint8Array(rebuilt) });
+    }
+    // Chunk by ~3500 chars like subtitles; sequential is fine (one comment).
+    var batches = [], cur = [], curLen = 0;
+    todo.forEach(function (line) {
+      if (cur.length && curLen + line.length > 3500) {
+        batches.push(cur); cur = []; curLen = 0;
+      }
+      cur.push(line); curLen += line.length + 1;
+    });
+    if (cur.length) batches.push(cur);
+    var results = [], bi = 0;
+    (function nextBatch() {
+      if (bi >= batches.length) return finish(results);
+      __translateBatch(batches[bi], '', 'zh-Hans', function (out) {
+        if (!out || out.length !== batches[bi].length) return finish(null);
+        results = results.concat(out);
+        bi++;
+        nextBatch();
+      });
+    })();
+  }
+  if (__commentMatch) {
+    globalThis.$done = function () {};
+    try { __translateComment(); }
+    catch (e) { console.log('yt comment translate error: ' + e); if (!__finished) __realDone({}); }
+  } else if (__ttMatch) {
     // Swallow upstream $done; translation finishes the response.
     globalThis.$done = function () {};
     globalThis.__ytCombinedFallback = function () {};
@@ -343,6 +464,7 @@
   };
   }
   globalThis.__ytCombinedFallback = function (e) {
+    if (__asyncPending) return;
     console.log('yt-combined Maasea error, strip-only fallback: ' + e);
     if (__finished) return;
     __finished = true;
