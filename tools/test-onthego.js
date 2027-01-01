@@ -111,9 +111,40 @@ function panel(id) {
   return fld(25, fld(138681066, cat(fld(1, id), varFld(6, 1))));
 }
 
+function nativeOtgItem() {
+  // Android native 外出模式 item: model field25 'Premium' subtitle,
+  // command opens PApremium_upsell paywall panel.
+  const model = cat(
+    fld(1, []),
+    fld(2, 'icon-on_the_go'),
+    fld(4, cat(
+      fld(3, '外出模式'),
+      fld(4, fld(169495254, fld(443434441,
+        fld(1, fld(2, cat(fld(2, 'PApremium_upsell'),
+          fld(3, 'igkCCA8%3D'))))))),
+    )),
+    fld(10, MENU_PREFIX + 'menu_item_on_the_go'),
+    varFld(12, 1),
+    fld(25, 'Premium'),
+  );
+  const context = cat(
+    fld(5, fld(407694004, model)),
+    fld(6, cat(
+      fld(386334485, fld(1, fld(1, fld(1, 'theme-bytes')))),
+      fld(386334486, fld(1, fld(1, 'capability-bytes'))),
+      fld(188490103, fld(1, fld(1, MENU_PREFIX + 'menu_item_on_the_go'))),
+    )),
+  );
+  return fld(153515154, cat(
+    fld(172660663, fld(1, fld(168777401, context))),
+    fld(3, fld(396644439, fld(1, 'menu_item_on_the_go'))),
+  ));
+}
+
 function nextBody(opts = {}) {
   const menu = cat(
     fld(1, menuItem('playback_speed', true)),
+    ...(opts.nativeOtg ? [fld(1, nativeOtgItem())] : []),
     fld(1, menuItem('additional_settings', false)),
   );
   const overflow = fld(66439850, menu);
@@ -123,7 +154,8 @@ function nextBody(opts = {}) {
     fld(2, fld(1, cat(fld(1, 'https://i.ytimg.com/vi/x/hq.jpg'),
       varFld(2, 480), varFld(3, 360)))),
     fld(10, fld(1, fld(1, 'Test Author'))),
-    fld(17, opts.metadataVideo || VIDEO_ID),
+    ...(opts.noMetadataVideo ? []
+      : [fld(17, opts.metadataVideo || VIDEO_ID)]),
   );
   const content = fld(7, fld(51779735, fld(4, fld(61479009, metadata))));
   const endpoint = fld(9, fld(48687757, fld(1, VIDEO_ID)));
@@ -248,16 +280,34 @@ const same = (a, b) => Buffer.from(a).equals(Buffer.from(b));
     contains(pathGet(out, [1, 2]), 'player-dummy'));
 }
 
+// --- Android native item: paywall command rewritten in place ---
+{
+  const body = nextBody({ nativeOtg: true, noMetadataVideo: true, deps: [] });
+  const done = run(body, NEXT_URL);
+  const out = done[0].body;
+  check('android native: exactly one $done, body changed',
+    done.length === 1 && !same(out, body) && !!parse(out));
+  const menu = pathGet(out, [14, 78882851, 2, 66439850]);
+  const items = get(parse(menu), 1);
+  check('android native: no duplicate menu item', items.length === 3);
+  const otg = items[1];
+  check('android native: paywall panel id replaced with on-the-go',
+    !contains(otg, 'PApremium_upsell') && contains(otg, 'on-the-go'));
+  const model = pathGet(otg,
+    [153515154, 172660663, 1, 168777401, 5, 407694004]);
+  check('android native: Premium subtitle removed',
+    get(parse(model), 25).length === 0);
+  check('android native: panel appended despite missing deps/metadata id',
+    get(parse(out), 25).length === 3 &&
+    contains(out, 'on_the_go_controls.eml-fe|'));
+}
+
 // --- Fail-open: incomplete/mismatched structures are byte-identical ---
 const failCases = [
   ['no frameworkUpdates', nextBody({ noFramework: true })],
   ['duplicate frameworkUpdates (777 unknown upstream)',
     nextBody({ duplicateFramework: true })],
   ['metadata video mismatch', nextBody({ metadataVideo: 'aaaaaaaaaaa' })],
-  ['dep unavailable (badge missing)',
-    nextBody({ deps: DEPS.filter(d => !d.startsWith('badge')) })],
-  ['fragment dep unavailable',
-    nextBody({ deps: DEPS.filter(d => d !== '39091e5118fed3ca') })],
   ['already has on-the-go panel',
     nextBody({ panels: [panel('on-the-go')] })],
   ['marker only, no structure',

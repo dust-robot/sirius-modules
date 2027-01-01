@@ -1521,7 +1521,11 @@
           for (var key in available)
             if (key.slice(0, prefix.length) === prefix) matches.push(key);
         }
-        if (matches.length !== 1) return null;
+        // Android frameworkUpdates does not report the iOS layout's
+        // public components (verified 2027-01-02 capture); attach the
+        // bundled layouts anyway and let the client resolve deps from
+        // its app bundle. Unmatched dep = keep original id.
+        if (matches.length !== 1) continue;
         replacements.push([dep.payload, __encStr(matches[0])]);
       }
       if (replacements.length) {
@@ -1579,7 +1583,9 @@
     var metaFields = parse(metadata);
     if (!metaFields) return null;
     var thumbnails = __otgUniq(metaFields, 2);
-    if (!metadataVideo || !__otgSame(video, metadataVideo) ||
+    // Android metadata has no field-17 video id (verified 2027-01-02
+    // capture); only cross-check when present.
+    if ((metadataVideo && !__otgSame(video, metadataVideo)) ||
         !/^[\w-]{11}$/.test(__otgDec(video)) || !title || !thumbnails)
       return null;
     var context = __otgPath(sourceItem, __otgContextPath);
@@ -1710,6 +1716,22 @@
     ]);
     return encode([__fld(138681066, renderer)]);
   }
+  // Replace every exact string payload `from` with `to`, recursively.
+  function __otgReplaceString(bytes, from, to, depth) {
+    if (__otgSame(bytes, from)) return to;
+    if (depth > 24) return bytes;
+    var fields = parse(bytes);
+    if (!fields) return bytes;
+    var changed = false;
+    var out = fields.map(function (f) {
+      if (f.wire !== 2) return f;
+      var sub = __otgReplaceString(f.payload, from, to, depth + 1);
+      if (sub === f.payload) return f;
+      changed = true;
+      return __fld(f.num, sub);
+    });
+    return changed ? encode(out) : bytes;
+  }
   // Next message -> new bytes, or null on any mismatch.
   function __otgEnableNext(bytes) {
     var top = parse(bytes);
@@ -1736,6 +1758,7 @@
     var menuFields = parse(menu);
     if (!menuFields) return null;
     var source = null, speed = null, insertion = menuFields.length;
+    var nativeIndex = -1;
     for (var m = 0; m < menuFields.length; m++) {
       var item = menuFields[m];
       if (item.num !== 1 || item.wire !== 2) continue;
@@ -1746,7 +1769,10 @@
       var state = __otgUniq(modelFields, 10);
       if (!state) continue;
       var menuId = __otgDec(state);
-      if (menuId === __otgMenuId) return null;
+      // Android already ships a native 外出模式 item whose command
+      // opens the PApremium_upsell paywall panel (verified 2027-01-02
+      // capture); rewrite it in place instead of bailing/inserting.
+      if (menuId === __otgMenuId) nativeIndex = m;
       if (__otgEndsWith(menuId, '/menu_item_additional_settings'))
         insertion = m;
       if (!source) source = item.payload;
@@ -1760,6 +1786,8 @@
               speed = command.payload;
           });
         }
+        // Android shape: model field4.4 is the whole 169495254 command.
+        if (!speed) speed = __otgPath(model, [4, 4]);
       }
     }
     if (!source) return null;
@@ -1768,7 +1796,25 @@
     var panel = __otgMakePanel(top, source, resources.template, speed,
       panelIds);
     if (!panel) return null;
-    var entry = __otgRewrite(source, __otgModelPath, function (model) {
+    var entry;
+    if (nativeIndex >= 0) {
+      // Native Android item: point its panel-open command at our
+      // synthetic panel and drop the Premium subtitle (model field
+      // 25). Label/icon/tracking stay native.
+      entry = __otgRewrite(menuFields[nativeIndex].payload,
+        __otgModelPath, function (model) {
+          var fields = parse(model);
+          if (!fields) throw new Error('onTheGo native model');
+          var kept = fields.filter(function (f) { return f.num !== 25; });
+          var out = encode(kept);
+          out = __otgReplaceString(out, __encStr('PApremium_upsell'),
+            __encStr(__otgId), 0);
+          if (__has(out, __encStr('PApremium_upsell')))
+            throw new Error('onTheGo native paywall not replaced');
+          return out;
+        });
+    } else {
+    entry = __otgRewrite(source, __otgModelPath, function (model) {
       var fields = parse(model);
       if (!fields) throw new Error('onTheGo menu model');
       var kept = fields.filter(function (f) {
@@ -1788,8 +1834,10 @@
       function () { return __encStr(__otgMenuId); });
     entry = __otgRewrite(entry, [153515154, 3, 396644439, 1],
       function () { return __encStr('menu_item_on_the_go'); });
+    }
     var newMenuFields = menuFields.slice();
-    newMenuFields.splice(insertion, 0, __fld(1, entry));
+    if (nativeIndex >= 0) newMenuFields[nativeIndex] = __fld(1, entry);
+    else newMenuFields.splice(insertion, 0, __fld(1, entry));
     var newMenu = encode(newMenuFields);
     var newOverflow = __otgRewrite(overflow, [66439850], function () {
       return newMenu;
