@@ -1,4 +1,4 @@
-# YouTube Premium 改
+# Sirius YouTube Premium
 
 YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播放、画中画。
 

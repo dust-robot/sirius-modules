@@ -30,7 +30,7 @@ OUT.mkdir(exist_ok=True)
 def surge_like() -> str:
     """Surge .sgmodule / Shadowrocket .module / FlClash .module share this shape."""
     lines = [
-        "#!name=YouTube Premium 改",
+        "#!name=Sirius YouTube Premium",
         "#!desc=Youtube Ad Full blocker with PIP player",
         "#!arguments=captionLang:off, blockUpload:true, blockImmersive:false, blockShorts:true",
         "",
@@ -49,7 +49,7 @@ def loon() -> str:
     # Loon .lpx: [Argument] switches, script line starts with type, argument=[{name}]
     # NOTE: argument passing form unverified on device; see README.
     lines = [
-        "#!name=YouTube Premium 改",
+        "#!name=Sirius YouTube Premium",
         "#!desc=Youtube Ad Full blocker with PIP player",
         "",
         "[Argument]",
@@ -72,7 +72,7 @@ def loon() -> str:
 def quantumultx() -> str:
     # QX has no module arguments; defaults baked in. Binary body support unverified.
     lines = [
-        "# YouTube Premium 改 (Quantumult X snippet)",
+        "# Sirius YouTube Premium (Quantumult X snippet)",
         "# Paste into [rewrite_local] / [mitm] of your QX config, or subscribe as rewrite.",
         "# No argument support: captionLang=off blockUpload=true blockImmersive=false blockShorts=true",
         "[rewrite_local]",
@@ -87,7 +87,7 @@ def quantumultx() -> str:
 
 def stash() -> str:
     lines = [
-        "name: 'YouTube Premium 改'",
+        "name: 'Sirius YouTube Premium'",
         "desc: 'Youtube Ad Full blocker with PIP player'",
         "http:",
         "  mitm:",
