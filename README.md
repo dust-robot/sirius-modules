@@ -11,7 +11,7 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 - 评论翻译：点「翻译成中文」后自动转成中文（外部翻译接口，标签已修正）；英文、韩文等无官方按钮的评论自动注入同款按钮（中文评论不注入；韩文注入已真机验证，2027-01-01）。评论翻译不受 captionLang 控制，captionLang=off 时仍翻译
 - 隐藏 AI 助手/游戏/商店/竖屏直播、Jump Ahead 精彩跳转解锁、通勤模式 On-the-go（菜单注入，安卓未真机验证，结构不符时自动跳过）
 - YouTube Music 兼顾：music.youtube.com 解密、歌词翻译（火山→彩云→Google gtx 链，双语追加原文+译文）
-- 自动初始画质 autoQuality（默认 1080）：只在初始 initplayback 请求设非粘性偏好，后续分片请求一律不改，**手动选择画质后不会被覆盖、不锁定**；设 off 关闭
+- 自动初始画质 autoQuality（默认 1080）：在 initplayback 与分片请求设粘性画质字段顶到目标高度（非粘性偏好只是上限、ABR 仍会选 720p，真机已证）；检测到手动选择（粘性字段为其他高度）即放行并按视频记住、**手动选择后不会被覆盖**；设 off 关闭
 - QUIC 阻断（googlevideo / youtubei 的 UDP 拒绝，逼走 TCP 才能解密）
 - 广告统计/追踪请求拦截
 
@@ -30,7 +30,7 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 | jumpAhead | true | 解锁 Jump Ahead 精彩跳转 |
 | onTheGo | true | 通勤模式菜单注入（安卓未验证） |
 | lyricLang | zh-Hans | Music 歌词翻译语言，off 关闭 |
-| autoQuality | 1080 | 自动初始画质高度，off 关闭；只设初始偏好，手动选择可覆盖、不锁定 |
+| autoQuality | 1080 | 自动初始画质高度，off 关闭；粘性顶到目标高度，手动选择可覆盖并按视频记住 |
 
 ## 安装
 

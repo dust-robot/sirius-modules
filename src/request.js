@@ -1,14 +1,17 @@
-// Sirius request script: auto initial quality (default 1080).
-// Borrowed from your98k/Rule-Hub autoHd (group-shared, credit in
-// README), deliberately weakened: your98k rewrites EVERY
-// videoplayback request (sticky manual-selection fields 13/14/21/26=3),
-// which locks quality and overrides manual selection. Sirius touches
-// only the initial initplayback request (OnesieRequest field 2 =
-// ClientAbrState), setting the non-sticky initial preference
-// (16=maxHeight, 26=1, 30=0). All later videoplayback requests pass
-// through untouched, so manual quality selection afterwards works
-// exactly as stock. autoQuality argument: height number (1080
-// default) or "off". Fail-open: any parse problem -> $done({}).
+// Sirius request script: auto quality (default 1080), manual override
+// respected. Borrowed from your98k/Rule-Hub autoHd (group-shared,
+// credit in README). Device evidence 2027-01-02: non-sticky initial
+// preference only (16=maxHeight, 26=1, 30=0 on initplayback) is a
+// CAP, not a floor -- ABR still picked 720p. So Sirius now sets the
+// sticky manual-selection field set your98k uses (13=0, 14=2,
+// 16=height, 21=height, 26=3, 30=0) on initplayback (OnesieRequest
+// field 2 = ClientAbrState) and on videoplayback segment requests
+// (field 1 = ClientAbrState), EXCEPT when the incoming state already
+// carries a sticky selection (26=3) for a different height: that is
+// the user manually picking a quality, so it passes through untouched
+// and is remembered per video id, never forced again for that video.
+// autoQuality argument: height number (1080 default) or "off".
+// Fail-open: any parse problem -> $done({}).
 (function () {
   function readVarint(b, pos) {
     var result = 0, shift = 0;
@@ -111,10 +114,9 @@
       : parseInt(String(quality), 10);
     if (!height || height <= 0 || height > 4320) return $done({});
     var url = ($request && $request.url) || '';
-    // Initial request only. videoplayback (per-segment) is never
-    // matched by the module pattern and never rewritten here, so a
-    // later manual quality change is never overridden.
-    if (!/\/initplayback(\?|$)/.test(url)) return $done({});
+    var isInit = /\/initplayback(\?|$)/.test(url);
+    var isSeg = /\/videoplayback(\?|$)/.test(url);
+    if (!isInit && !isSeg) return $done({});
     if ($request.method === 'GET' || $request.method === 'HEAD')
       return $done({});
     var raw = $request.bodyBytes != null ? $request.bodyBytes : $request.body;
@@ -124,15 +126,49 @@
           raw.byteLength != null ? raw.byteLength : raw.length);
     var fields = parse(bytes);
     if (!fields) return $done({});
+    // ClientAbrState: field 2 in OnesieRequest (initplayback),
+    // field 1 in segment requests (videoplayback).
+    var stateNum = isInit ? 2 : 1;
     var states = fields.filter(function (f) {
-      return f.num === 2 && f.wire === 2;
+      return f.num === stateNum && f.wire === 2;
     });
     if (states.length !== 1) return $done({});
     var stateFields = parse(states[0].payload);
     if (!stateFields) return $done({});
+    function getVar(num) {
+      for (var i = 0; i < stateFields.length; i++)
+        if (stateFields[i].num === num && stateFields[i].wire === 0)
+          return stateFields[i].value;
+      return undefined;
+    }
+    var idMatch = /[?&]id=([^&]+)/.exec(url);
+    var videoId = idMatch ? decodeURIComponent(idMatch[1]) : '';
+    var manual = {};
+    try {
+      manual = JSON.parse($persistentStore.read('siriusManualQuality') || '{}') || {};
+    } catch (e) { manual = {}; }
+    if (videoId && manual[videoId]) return $done({});
+    // Incoming sticky selection for another height = user picked it
+    // manually. Respect it now and for the rest of this video.
+    if (getVar(26) === 3 && getVar(21) !== undefined &&
+        getVar(21) !== height) {
+      if (videoId) {
+        manual[videoId] = getVar(21);
+        var keys = Object.keys(manual);
+        while (keys.length > 20) delete manual[keys.shift()];
+        try {
+          $persistentStore.write(JSON.stringify(manual),
+            'siriusManualQuality');
+        } catch (e) {}
+      }
+      return $done({});
+    }
     var changed = false;
+    changed = setVar(stateFields, 13, 0) || changed;
+    changed = setVar(stateFields, 14, 2) || changed;
     changed = setVar(stateFields, 16, height) || changed;
-    changed = setVar(stateFields, 26, 1) || changed;
+    changed = setVar(stateFields, 21, height) || changed;
+    changed = setVar(stateFields, 26, 3) || changed;
     changed = setVar(stateFields, 30, 0) || changed;
     if (!changed) return $done({});
     states[0].payload = encode(stateFields);
