@@ -11,6 +11,7 @@ blockShorts = switch,true,tag=屏蔽Shorts
 AND,((DOMAIN-SUFFIX,googlevideo.com), (PROTOCOL,UDP)),REJECT
 AND,((DOMAIN,youtubei.googleapis.com), (PROTOCOL,UDP)),REJECT
 DOMAIN,api.interpreter.caiyunai.com,Proxy
+DOMAIN,translate.volcengine.com,Proxy
 
 [Rewrite]
 ^https?:\/\/[\w-]+\.googlevideo\.com\/(?!(dclk_video_ads|videoplayback\?)).+&oad _ reject-200

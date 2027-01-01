@@ -217,7 +217,34 @@
         cb(null);
       });
   }
-  // Fallback: Google gtx (DualSubs default; clean exits only, separator batch).
+  // Second fallback: Volcengine (no key, newline batch, <=30 lines/req).
+  function __volcengine(lines, src, cb) {
+    var lang = src ? src.split('-')[0] : 'auto';
+    var chunks = [];
+    for (var i = 0; i < lines.length; i += 30) chunks.push(lines.slice(i, i + 30));
+    var out = [], idx = 0;
+    (function next() {
+      if (idx >= chunks.length) return cb(out);
+      var chunk = chunks[idx++];
+      var text = chunk.map(function (l) { return l.replace(/\s*\n\s*/g, ' '); }).join('\n');
+      __httpPost('https://translate.volcengine.com/crx/translate/v1/',
+        { 'Content-Type': 'application/json' },
+        JSON.stringify({ source_language: lang, target_language: 'zh', text: text }),
+        function (data) {
+          try {
+            var r = JSON.parse(data);
+            var parts = r && r.base_resp && r.base_resp.status_code === 0 &&
+              typeof r.translation === 'string' ? r.translation.split('\n') : null;
+            if (parts && parts.length === chunk.length) {
+              out = out.concat(parts);
+              return next();
+            }
+          } catch (e) {}
+          cb(null);
+        });
+    })();
+  }
+  // Last fallback: Google gtx (DualSubs default; clean exits only, separator batch).
   function __gtx(lines, src, target, cb) {
     var tl = target === 'zh-Hans' ? 'zh-CN' : target;
     var url = 'https://translate.googleapis.com/translate_a/single' +
@@ -242,7 +269,10 @@
     if (target.indexOf('zh') === 0) {
       __caiyun(lines, src, function (out) {
         if (out) return cb(out);
-        __gtx(lines, src, target, cb);
+        __volcengine(lines, src, function (out2) {
+          if (out2) return cb(out2);
+          __gtx(lines, src, target, cb);
+        });
       });
     } else {
       __gtx(lines, src, target, cb);

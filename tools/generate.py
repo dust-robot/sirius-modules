@@ -22,6 +22,7 @@ RULES = [
     "AND,((DOMAIN-SUFFIX,googlevideo.com), (PROTOCOL,UDP)),REJECT",
     "AND,((DOMAIN,youtubei.googleapis.com), (PROTOCOL,UDP)),REJECT",
     "DOMAIN,api.interpreter.caiyunai.com,Proxy",
+    "DOMAIN,translate.volcengine.com,Proxy",
 ]
 ARG_JSON = 'argument="{"captionLang":"{{{captionLang}}}","blockUpload":{{{blockUpload}}},"blockImmersive":{{{blockImmersive}}},"blockShorts":{{{blockShorts}}}}"'
 
