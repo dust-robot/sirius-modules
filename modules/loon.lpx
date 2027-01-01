@@ -14,7 +14,6 @@ jumpAhead = switch,true,tag=精彩跳转
 onTheGo = switch,true,tag=通勤模式
 lyricLang = select,zh-Hans,zh-Hant,en,ja,ko,off,tag=歌词翻译语言
 autoQuality = select,1080,720,480,1440,2160,0,type=number,tag=自动初始画质(0关闭)
-enhancedAudio = switch,true,tag=更优音质
 
 [Rule]
 AND,((DOMAIN-SUFFIX,googlevideo.com), (PROTOCOL,UDP)),REJECT
@@ -30,9 +29,9 @@ DOMAIN,translate.volcengine.com,Proxy
 (^https?:\/\/[\w-]+\.googlevideo\.com\/(?!dclk_video_ads).+?)&ctier=L(&.+?),ctier,(.+) $1$2$3 302
 
 [Script]
-http-response ^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s|music)\.youtube\.com\/api\/timedtext)(\?(.*))?$ script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js, requires-body=true, binary-body-mode=true, timeout=60, tag=youtube.response, argument=[{captionLang},{blockUpload},{blockImmersive},{blockShorts},{blockAi},{blockGames},{blockStore},{blockVerticalLive},{jumpAhead},{onTheGo},{lyricLang},{autoQuality},{enhancedAudio}]
+http-response ^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s|music)\.youtube\.com\/api\/timedtext)(\?(.*))?$ script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js, requires-body=true, binary-body-mode=true, timeout=60, tag=youtube.response, argument=[{captionLang},{blockUpload},{blockImmersive},{blockShorts},{blockAi},{blockGames},{blockStore},{blockVerticalLive},{jumpAhead},{onTheGo},{lyricLang},{autoQuality}]
 
-http-request ^https:\/\/[\w-]+\.googlevideo\.com\/(initplayback|videoplayback)(\?(.*))?$ script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.request.js, requires-body=true, binary-body-mode=true, timeout=10, tag=youtube.request, argument=[{autoQuality},{enhancedAudio}]
+http-request ^https:\/\/[\w-]+\.googlevideo\.com\/(initplayback|videoplayback)(\?(.*))?$ script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.request.js, requires-body=true, binary-body-mode=true, timeout=10, tag=youtube.request, argument=[{autoQuality}]
 
 [Mitm]
 hostname = -redirector*.googlevideo.com,*.googlevideo.com,www.youtube.com,s.youtube.com,music.youtube.com,youtubei.googleapis.com

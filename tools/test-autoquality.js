@@ -30,25 +30,20 @@ check('segment ABR forced 1080', st[21]===1080&&st[26]===3);
 // manual 720 sticky -> untouched + remembered
 body=[...bf(1,[...vf(16,720),...vf(21,720),...vf(26,3)])];
 d=run('https://rr1.googlevideo.com/videoplayback?id=vid1', body);
-check('manual 720 video untouched, audio high set', !!d.body && stateOf(d.body,1)[21]===720 && stateOf(d.body,1)[24]===30 && stateOf(d.body,1)[25]===30);
+check('manual 720 untouched', !d.body);
 body=[...bf(1,[...vf(26,1)])];
 d=run('https://rr1.googlevideo.com/videoplayback?id=vid1', body);
-check('manual remembered same video (audio only)', !!d.body && stateOf(d.body,1)[21]===undefined && stateOf(d.body,1)[25]===30);
+check('manual remembered same video', !d.body);
 d=run('https://rr1.googlevideo.com/videoplayback?id=vid2', body);
 check('new video forced again', !!d.body && stateOf(d.body,1)[21]===1080);
 // manual 1080 echo -> no change needed or same height
 body=[...bf(1,[...vf(13,0),...vf(14,2),...vf(16,1080),...vf(21,1080),...vf(26,3),...vf(30,0)])];
 d=run('https://rr1.googlevideo.com/videoplayback?id=vid3', body);
-check('already sticky 1080 + audio high', !!d.body && stateOf(d.body,1)[24]===30);
-d=run('https://rr1.googlevideo.com/videoplayback?id=vid3', body, '{"autoQuality":1080,"enhancedAudio":false}');
-check('enhancedAudio off no-op', !d.body);
+check('already sticky 1080 no-op', !d.body);
 // off
 d=run('https://rr1.googlevideo.com/initplayback?id=vid4',
-  [...bf(2,[...vf(26,1)])], '{"autoQuality":0,"enhancedAudio":false}');
-check('both off untouched', !d.body);
-d=run('https://rr1.googlevideo.com/initplayback?id=vid4',
   [...bf(2,[...vf(26,1)])], '{"autoQuality":0}');
-check('autoQuality off, enhanced audio still set', !!d.body && stateOf(d.body,2)[24]===30 && stateOf(d.body,2)[25]===30 && stateOf(d.body,2)[21]===undefined);
+check('autoQuality off untouched', !d.body);
 // garbage fail-open
 d=run('https://rr1.googlevideo.com/videoplayback?id=vid5', [0xff,0xff]);
 check('garbage fail-open', d && !d.body);

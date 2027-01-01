@@ -119,9 +119,12 @@ function nativeOtgItem() {
     fld(2, 'icon-on_the_go'),
     fld(4, cat(
       fld(3, '外出模式'),
-      fld(4, fld(169495254, fld(443434441,
-        fld(1, fld(2, cat(fld(2, 'PApremium_upsell'),
-          fld(3, 'igkCCA8%3D'))))))),
+      fld(4, fld(169495254, fld(174116574, cat(
+        fld(1, fld(204158123, fld(241780379, varFld(1, 1)))),
+        fld(1, fld(330811011, fld(2, fld(443434441,
+          fld(1, fld(2, cat(fld(2, 'PApremium_upsell'),
+            fld(3, 'igkCCA8%3D')))))))),
+      )))),
     )),
     fld(10, MENU_PREFIX + 'menu_item_on_the_go'),
     varFld(12, 1),
@@ -293,6 +296,9 @@ const same = (a, b) => Buffer.from(a).equals(Buffer.from(b));
   const otg = items[1];
   check('android native: paywall panel id replaced with on-the-go',
     !contains(otg, 'PApremium_upsell') && contains(otg, 'on-the-go'));
+  check('android native: get_panel command swapped to local open',
+    !contains(otg, 'igkCCA8') &&
+    contains(otg, '/youtube/app/on_the_go_menu_trigger_state'));
   const model = pathGet(otg,
     [153515154, 172660663, 1, 168777401, 5, 407694004]);
   check('android native: Premium subtitle removed',

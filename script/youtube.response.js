@@ -1732,6 +1732,47 @@
     });
     return changed ? encode(out) : bytes;
   }
+  // Replace get_panel subcommands (443434441) with local panel-open
+  // (138681778 {1:1, 3:panelId}), recursively; also inject a
+  // menu-trigger entity update as a serial entry when the Android
+  // serial shape (174116574 repeated field 1) is present.
+  function __otgSwapPanelCommand(bytes, depth) {
+    if (depth > 24) return bytes;
+    var fields = parse(bytes);
+    if (!fields) return bytes;
+    var changed = false;
+    var out = fields.map(function (f) {
+      if (f.wire !== 2) return f;
+      if (f.num === 443434441) {
+        changed = true;
+        return __fld(138681778, __concatParts([
+          __otgFld(1, 1), __otgFld(3, __otgId)]));
+      }
+      var sub = __otgSwapPanelCommand(f.payload, depth + 1);
+      if (f.num === 174116574) {
+        var serial = parse(sub);
+        if (serial && serial.some(function (e) {
+              return e.num === 1 && e.wire === 2; })) {
+          var state = '/youtube/app/on_the_go_menu_trigger_state';
+          var trigger = __otgWrap([204158123, 170382688, 1, 170382720],
+            __concatParts([
+              __otgFld(1, state),
+              __otgFld(2, __concatParts([
+                __otgFld(1, state), __otgFld(2, 1)]))
+            ]));
+          var entries = serial.slice();
+          entries.splice(1, 0, __fld(1, trigger));
+          sub = encode(entries);
+          changed = true;
+          return __fld(f.num, sub);
+        }
+      }
+      if (sub === f.payload) return f;
+      changed = true;
+      return __fld(f.num, sub);
+    });
+    return changed ? encode(out) : bytes;
+  }
   // Next message -> new bytes, or null on any mismatch.
   function __otgEnableNext(bytes) {
     var top = parse(bytes);
@@ -1807,9 +1848,17 @@
           if (!fields) throw new Error('onTheGo native model');
           var kept = fields.filter(function (f) { return f.num !== 25; });
           var out = encode(kept);
-          out = __otgReplaceString(out, __encStr('PApremium_upsell'),
-            __encStr(__otgId), 0);
-          if (__has(out, __encStr('PApremium_upsell')))
+          // The native command is a server get_panel fetch
+          // (443434441); pointing it at the synthetic id makes the
+          // client request get_panel('on-the-go'), which the server
+          // rejects 400 and nothing renders (verified 2027-01-02
+          // captures 10330/10335). Swap that subcommand for the
+          // local panel-open command (138681778) so the preloaded
+          // field-25 panel opens on-device, and set the menu
+          // trigger entity the template observes.
+          out = __otgSwapPanelCommand(out, 0);
+          if (__has(out, __encStr('PApremium_upsell')) ||
+              !__has(out, __tagBytes(138681778)))
             throw new Error('onTheGo native paywall not replaced');
           return out;
         });

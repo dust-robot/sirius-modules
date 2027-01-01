@@ -177,15 +177,11 @@ const manualBody = new Uint8Array(fld(1, [...varFld(16, 720),
   ...varFld(21, 720), ...varFld(26, 3)]));
 const r2b = runRequest('https://rr1.googlevideo.com/videoplayback?id=y',
   manualBody);
-const state2b = parse(get(parse(r2b[0].body), 1)[0]);
-check('manual 720 untouched, enhanced audio set (manual override)',
-  r2b.length === 1 && !!r2b[0].body &&
-  state2b.find(x => x.num === 21).value === 720 &&
-  state2b.find(x => x.num === 24).value === 30 &&
-  state2b.find(x => x.num === 25).value === 30);
+check('manual 720 untouched (manual override)',
+  r2b.length === 1 && !r2b[0].body);
 // autoQuality off
 const r3 = runRequest('https://rr1.googlevideo.com/initplayback?id=x',
-  initBody, '{"autoQuality":"off","enhancedAudio":false}');
-check('autoQuality+enhancedAudio off untouched', r3.length === 1 && !r3[0].body);
+  initBody, '{"autoQuality":"off"}');
+check('autoQuality off untouched', r3.length === 1 && !r3[0].body);
 
 process.exit(failures ? 1 : 0);

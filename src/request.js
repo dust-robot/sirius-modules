@@ -11,16 +11,7 @@
 // the user manually picking a quality, so it passes through untouched
 // and is remembered per video id, never forced again for that video.
 // autoQuality argument: height number (1080 default) or "off".
-// enhancedAudio argument (default true): set ClientAbrState
-// minAudioQuality (field 24) and maxAudioQuality (field 25) to
-// AudioQuality HIGH (30; enum ULTRALOW=5 LOW=10 MEDIUM=20 HIGH=30,
-// LuanRT/googlevideo client_abr_state.proto). Device capture
-// 2027-01-02: Android sends neither field and the player response
-// offers only MEDIUM audio (itag 140/251, ~128-140kbps); the 256kbps
-// formats (itag 141/774) are Premium-entitled server-side, so this
-// only asks SABR for HIGH -- whether the server honours it for a
-// non-Premium account is unverified on device. Independent of
-// autoQuality/manual video quality. Fail-open: parse error -> $done({}).
+// Fail-open: parse error -> $done({}).
 (function () {
   function readVarint(b, pos) {
     var result = 0, shift = 0;
@@ -122,10 +113,7 @@
     var height = typeof quality === 'number' ? quality
       : parseInt(String(quality), 10);
     if (!height || height <= 0 || height > 4320) height = 0;
-    var enhancedAudio = !(arg.enhancedAudio === false ||
-      arg.enhancedAudio === 'false' || arg.enhancedAudio === 0 ||
-      arg.enhancedAudio === 'off');
-    if (!height && !enhancedAudio) return $done({});
+    if (!height) return $done({});
     var url = ($request && $request.url) || '';
     var isInit = /\/initplayback(\?|$)/.test(url);
     var isSeg = /\/videoplayback(\?|$)/.test(url);
@@ -184,10 +172,6 @@
       changed = setVar(stateFields, 21, height) || changed;
       changed = setVar(stateFields, 26, 3) || changed;
       changed = setVar(stateFields, 30, 0) || changed;
-    }
-    if (enhancedAudio) {
-      changed = setVar(stateFields, 24, 30) || changed;
-      changed = setVar(stateFields, 25, 30) || changed;
     }
     if (!changed) return $done({});
     states[0].payload = encode(stateFields);
