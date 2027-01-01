@@ -1,0 +1,14 @@
+# src
+
+`head.js` 是首页赞助商去除部分：拦截 `$done`，只处理
+`/youtubei/v1/streaming_browse`，递归定位 sectionListRenderer
+（扩展字段 49399797），删除含 pagead/aclk/赞助商 标记的字段，
+解析失败原样放行。
+
+`script/youtube.response.js` = head.js + Maasea 上游
+youtube.response 脚本 + 尾部兜底（Maasea 报错时只做赞助商去除）。
+上游：Maasea/sgmodule 的 Script/Youtube。更新上游时重新合并，
+保留 head 在最前。
+
+注意：head.js 单独不是完整脚本（末尾打开 try 块包裹上游脚本），
+不能单独 node --check；只校验合并后的 script/youtube.response.js。
