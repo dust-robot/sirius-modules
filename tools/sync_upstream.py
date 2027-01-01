@@ -9,6 +9,11 @@ tail = "\n} catch (e) {\n  globalThis.__ytCombinedFallback(e);\n}\n"
 req = urllib.request.Request(UPSTREAM, headers={"User-Agent": "sirius-modules-sync"})
 upstream = urllib.request.urlopen(req, timeout=60).read().decode()
 assert "captionLang" in upstream and len(upstream) > 50000, "upstream looks wrong"
+# Sirius: external-API subtitle translation. Patch Maasea's &tlang= injection
+# to &xlang= marker; head.js intercepts timedtext and translates itself.
+# YouTube tlang returns 429 abuse page from datacenter/airport exits.
+assert upstream.count("&tlang=") == 1, "upstream tlang injection changed; review head.js"
+upstream = upstream.replace("&tlang=", "&xlang=")
 combined = head.rstrip() + "\n" + upstream.rstrip() + tail
 out = ROOT / "script/youtube.response.js"
 old = out.read_text() if out.exists() else ""

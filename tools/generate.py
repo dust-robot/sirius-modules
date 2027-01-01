@@ -9,7 +9,7 @@ from pathlib import Path
 OWNER = 'dust-robot'
 REPO = 'sirius-modules'
 SCRIPT_URL = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/script/youtube.response.js"
-PATTERN = r"^https:\/\/youtubei\.googleapis\.com\/(youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch))(\?(.*))?$"
+PATTERN = r"^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch)|(www|s)\.youtube\.com\/api\/timedtext)(\?(.*))?$"
 HOSTS = "-redirector*.googlevideo.com,*.googlevideo.com,www.youtube.com,s.youtube.com,youtubei.googleapis.com"
 REWRITES = [
     r"^https?:\/\/[\w-]+\.googlevideo\.com\/(?!(dclk_video_ads|videoplayback\?)).+&oad _ reject-200",
@@ -37,7 +37,7 @@ def surge_like() -> str:
         "[Rule]", *RULES, "",
         "[Url Rewrite]", *REWRITES, "",
         "[Script]",
-        f"youtube.response = type=http-response,pattern={PATTERN},requires-body=1,max-size=-1,binary-body-mode=1,script-path={SCRIPT_URL},{ARG_JSON}",
+        f"youtube.response = type=http-response,pattern={PATTERN},requires-body=1,max-size=-1,binary-body-mode=1,timeout=60,script-path={SCRIPT_URL},{ARG_JSON}",
         "",
         "[MITM]",
         f"hostname = %APPEND% {HOSTS}",
@@ -61,7 +61,7 @@ def loon() -> str:
         "[Rule]", *RULES, "",
         "[Rewrite]", *REWRITES, "",
         "[Script]",
-        f"http-response {PATTERN} script-path={SCRIPT_URL}, requires-body=true, binary-body-mode=true, timeout=30, tag=youtube.response, argument=[{{captionLang}},{{blockUpload}},{{blockImmersive}},{{blockShorts}}]",
+        f"http-response {PATTERN} script-path={SCRIPT_URL}, requires-body=true, binary-body-mode=true, timeout=60, tag=youtube.response, argument=[{{captionLang}},{{blockUpload}},{{blockImmersive}},{{blockShorts}}]",
         "",
         "[Mitm]",
         f"hostname = {HOSTS}",
@@ -102,7 +102,7 @@ def stash() -> str:
         "      type: response",
         "      require-body: true",
         "      binary-mode: true",
-        "      timeout: 30",
+        "      timeout: 60",
         "      argument: '{\"captionLang\":\"off\",\"blockUpload\":true,\"blockImmersive\":false,\"blockShorts\":true}'",
         "script-providers:",
         "  youtube.response:",

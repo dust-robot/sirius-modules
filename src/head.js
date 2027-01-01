@@ -129,11 +129,189 @@
       return result;
     }
   }
+  // --- External subtitle translation (no YouTube tlang: 429-prone) ---
+  // Maasea injects @Enhance track as baseUrl + &xlang=<target> (sync script
+  // patches upstream &tlang= to &xlang=). YouTube ignores xlang and returns
+  // the original timedtext; we translate it here via external APIs.
+  var __ttUrl = (typeof $request !== 'undefined' && $request && $request.url) || '';
+  var __ttMatch = /\/api\/timedtext\?/.test(__ttUrl) &&
+    __ttUrl.match(/[?&]xlang=([^&]+)/);
+  function __param(name) {
+    var m = __ttUrl.match(new RegExp('[?&]' + name + '=([^&]+)'));
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  function __decodeBody() {
+    var raw = $response.bodyBytes != null ? $response.bodyBytes : $response.body;
+    if (typeof raw === 'string') return raw;
+    var bytes = __toBytes(raw);
+    return bytes ? new TextDecoder().decode(new Uint8Array(bytes)) : '';
+  }
+  function __unescapeXml(t) {
+    return t.replace(/<[^>]+>/g, '')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+      .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  }
+  function __escapeXml(t) {
+    return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  // Parse srv3 (<p ...>inner</p>) or json3 events into cue texts.
+  function __parseCues(body) {
+    if (body.indexOf('"events"') !== -1) {
+      try {
+        var data = JSON.parse(body), cues = [];
+        (data.events || []).forEach(function (ev, i) {
+          if (!ev.segs) return;
+          var text = ev.segs.map(function (sg) { return sg.utf8 || ''; }).join('').trim();
+          if (text) cues.push({ idx: i, text: text });
+        });
+        return { kind: 'json3', data: data, cues: cues };
+      } catch (e) { return null; }
+    }
+    var cues = [], re = /<p(\s[^>]*)?>([\s\S]*?)<\/p>/g, m;
+    while ((m = re.exec(body))) {
+      var text = __unescapeXml(m[2]);
+      if (text) cues.push({ attrs: m[1] || '', text: text });
+    }
+    return cues.length ? { kind: 'srv3', cues: cues } : null;
+  }
+  function __rebuild(parsed, translated) {
+    if (parsed.kind === 'json3') {
+      parsed.cues.forEach(function (cue, i) {
+        parsed.data.events[cue.idx].segs = [{ utf8: translated[i] }];
+      });
+      return JSON.stringify(parsed.data);
+    }
+    var head = '<?xml version="1.0" encoding="utf-8" ?>' +
+      '<timedtext format="3"><body>';
+    var parts = parsed.cues.map(function (cue, i) {
+      return '<p' + cue.attrs + '>' + __escapeXml(translated[i]) + '</p>';
+    });
+    return head + parts.join('') + '</body></timedtext>';
+  }
+  function __httpPost(url, headers, body, cb) {
+    try {
+      $httpClient.post({ url: url, headers: headers, body: body, timeout: 20 },
+        function (err, resp, data) {
+          if (err || !resp || resp.status !== 200) return cb(null);
+          cb(typeof data === 'string' ? data
+            : new TextDecoder().decode(new Uint8Array(__toBytes(data) || [])));
+        });
+    } catch (e) { cb(null); }
+  }
+  // Primary: Caiyun (works from datacenter IPs, batch array, ~4k chars/req).
+  function __caiyun(lines, src, cb) {
+    var type = (src && src !== 'zh-Hans' && src !== 'zh-Hant')
+      ? src.split('-')[0] + '2zh' : 'auto2zh';
+    __httpPost('https://api.interpreter.caiyunai.com/v1/translator',
+      { 'Content-Type': 'application/json',
+        'x-authorization': 'token 3975l6lr5pcbvidl6jl2' },
+      JSON.stringify({ source: lines, trans_type: type,
+        request_id: 'sirius', detect: type === 'auto2zh' }),
+      function (data) {
+        try {
+          var r = JSON.parse(data);
+          if (r.rc === 0 && Array.isArray(r.target) &&
+              r.target.length === lines.length) return cb(r.target);
+        } catch (e) {}
+        cb(null);
+      });
+  }
+  // Fallback: Google gtx (DualSubs default; clean exits only, separator batch).
+  function __gtx(lines, src, target, cb) {
+    var tl = target === 'zh-Hans' ? 'zh-CN' : target;
+    var url = 'https://translate.googleapis.com/translate_a/single' +
+      '?client=gtx&sl=' + encodeURIComponent(src || 'auto') +
+      '&tl=' + encodeURIComponent(tl) + '&dt=t&q=' +
+      encodeURIComponent(lines.join('\n@@@\n'));
+    try {
+      $httpClient.get({ url: url, timeout: 20 }, function (err, resp, data) {
+        if (err || !resp || resp.status !== 200) return cb(null);
+        try {
+          var text = (typeof data === 'string' ? data
+            : new TextDecoder().decode(new Uint8Array(__toBytes(data) || [])));
+          var joined = JSON.parse(text)[0].map(function (x) { return x[0]; }).join('');
+          var out = joined.split(/\s*@@@\s*/);
+          if (out.length === lines.length) return cb(out);
+        } catch (e) {}
+        cb(null);
+      });
+    } catch (e) { cb(null); }
+  }
+  function __translateBatch(lines, src, target, cb) {
+    if (target.indexOf('zh') === 0) {
+      __caiyun(lines, src, function (out) {
+        if (out) return cb(out);
+        __gtx(lines, src, target, cb);
+      });
+    } else {
+      __gtx(lines, src, target, cb);
+    }
+  }
+  function __translateTimedtext() {
+    var target = decodeURIComponent(__ttMatch[1]);
+    var src = __param('lang');
+    var body = __decodeBody();
+    var parsed = body && __parseCues(body);
+    if (!parsed) return __realDone({});
+    // Dedupe identical cue texts; batch by ~3500 chars; max 8 parallel.
+    var uniq = [], seen = {};
+    parsed.cues.forEach(function (cue) {
+      if (!(cue.text in seen)) { seen[cue.text] = uniq.length; uniq.push(cue.text); }
+    });
+    var batches = [], cur = [], curLen = 0;
+    uniq.forEach(function (line) {
+      if (cur.length && curLen + line.length > 3500) {
+        batches.push(cur); cur = []; curLen = 0;
+      }
+      cur.push(line); curLen += line.length + 1;
+    });
+    if (cur.length) batches.push(cur);
+    var results = new Array(batches.length), pending = batches.length;
+    var next = 0, running = 0, doneAll = false;
+    var guard = setTimeout(function () { finish(); }, 50000);
+    function finish() {
+      if (doneAll) return;
+      doneAll = true;
+      clearTimeout(guard);
+      var map = {}, pos = 0;
+      batches.forEach(function (batch, bi) {
+        batch.forEach(function (line, li) {
+          map[line] = (results[bi] && results[bi][li]) || line;
+          pos++;
+        });
+      });
+      var translated = parsed.cues.map(function (cue) { return map[cue.text]; });
+      __realDone({ body: __rebuild(parsed, translated) });
+    }
+    function pump() {
+      while (running < 8 && next < batches.length) {
+        (function (bi) {
+          running++;
+          __translateBatch(batches[bi], src, target, function (out) {
+            results[bi] = out;
+            running--;
+            if (--pending === 0) finish(); else pump();
+          });
+        })(next++);
+      }
+    }
+    if (!batches.length) return __realDone({});
+    pump();
+  }
+  if (__ttMatch) {
+    // Swallow upstream $done; translation finishes the response.
+    globalThis.$done = function () {};
+    globalThis.__ytCombinedFallback = function () {};
+    try { __translateTimedtext(); }
+    catch (e) { console.log('yt translate error: ' + e); __realDone({}); }
+  } else {
   globalThis.$done = function (result) {
     if (__finished) return;
     __finished = true;
     __realDone(__strip(result || {}));
   };
+  }
   globalThis.__ytCombinedFallback = function (e) {
     console.log('yt-combined Maasea error, strip-only fallback: ' + e);
     if (__finished) return;

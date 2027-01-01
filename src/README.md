@@ -12,3 +12,9 @@ youtube.response 脚本 + 尾部兜底（Maasea 报错时只做赞助商去除�
 
 注意：head.js 单独不是完整脚本（末尾打开 try 块包裹上游脚本），
 不能单独 node --check；只校验合并后的 script/youtube.response.js。
+
+字幕翻译：sync 脚本把上游注入的 `&tlang=` 改为 `&xlang=` 标记，
+head.js 拦截带标记的 timedtext 响应，解析 srv3/json3 字幕，
+批量调外部翻译接口（彩云小译为主、Google gtx 兜底）后写回；
+失败原样放行原字幕。YouTube tlang 从机房/机场出口返回 429，
+故不使用。脚本超时模块里设 60s，长视频多批次并行翻译。
