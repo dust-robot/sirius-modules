@@ -12,6 +12,7 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 - 隐藏 AI 助手/游戏/商店/竖屏直播、Jump Ahead 精彩跳转解锁、通勤模式 On-the-go（安卓原生外出模式项命令改写到合成面板、去 Premium 副标题，面板渲染待真机验证，结构不符时自动跳过）
 - YouTube Music 兼顾：music.youtube.com 解密、歌词翻译（火山→彩云→Google gtx 链，双语追加原文+译文）
 - 自动初始画质 autoQuality（默认 1080）：在 initplayback 与分片请求设粘性画质字段顶到目标高度（非粘性偏好只是上限、ABR 仍会选 720p，真机已证）；检测到手动选择（粘性字段为其他高度）即放行并按视频记住、**手动选择后不会被覆盖**；设 off 关闭
+- 更优音质 enhancedAudio（默认开）：请求脚本在 ABR 状态设 min/maxAudioQuality=HIGH(30)，向 SABR 请求 256kbps 音频。**待真机验证**：256kbps 格式（itag 141/774）为 Premium 服务端权益，非 Premium 账号服务器可能不下发，此时无效果但不影响播放；设 false 关闭
 - QUIC 阻断（googlevideo / youtubei 的 UDP 拒绝，逼走 TCP 才能解密）
 - 广告统计/追踪请求拦截
 
@@ -31,6 +32,7 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 | onTheGo | true | 通勤模式（安卓原生项改写，面板渲染待验证） |
 | lyricLang | zh-Hans | Music 歌词翻译语言，off 关闭 |
 | autoQuality | 1080 | 自动初始画质高度，off 关闭；粘性顶到目标高度，手动选择可覆盖并按视频记住 |
+| enhancedAudio | true | 更优音质：ABR 请求 HIGH 音频（256kbps），服务端权益可能不下发，待真机验证 |
 
 ## 安装
 

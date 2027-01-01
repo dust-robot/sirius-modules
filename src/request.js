@@ -11,7 +11,16 @@
 // the user manually picking a quality, so it passes through untouched
 // and is remembered per video id, never forced again for that video.
 // autoQuality argument: height number (1080 default) or "off".
-// Fail-open: any parse problem -> $done({}).
+// enhancedAudio argument (default true): set ClientAbrState
+// minAudioQuality (field 24) and maxAudioQuality (field 25) to
+// AudioQuality HIGH (30; enum ULTRALOW=5 LOW=10 MEDIUM=20 HIGH=30,
+// LuanRT/googlevideo client_abr_state.proto). Device capture
+// 2027-01-02: Android sends neither field and the player response
+// offers only MEDIUM audio (itag 140/251, ~128-140kbps); the 256kbps
+// formats (itag 141/774) are Premium-entitled server-side, so this
+// only asks SABR for HIGH -- whether the server honours it for a
+// non-Premium account is unverified on device. Independent of
+// autoQuality/manual video quality. Fail-open: parse error -> $done({}).
 (function () {
   function readVarint(b, pos) {
     var result = 0, shift = 0;
@@ -96,23 +105,27 @@
     fields.push(varFld(num, value));
     return true;
   }
-  function autoQuality() {
+  function args() {
     try {
       if (typeof $argument === 'string' && $argument.indexOf('{{{') === -1) {
         var a = JSON.parse($argument);
-        if (a && a.autoQuality !== undefined) return a.autoQuality;
-      } else if (typeof $argument === 'object' && $argument &&
-                 $argument.autoQuality !== undefined) {
-        return $argument.autoQuality;
+        if (a && typeof a === 'object') return a;
+      } else if (typeof $argument === 'object' && $argument) {
+        return $argument;
       }
     } catch (e) {}
-    return 1080;
+    return {};
   }
   try {
-    var quality = autoQuality();
+    var arg = args();
+    var quality = arg.autoQuality !== undefined ? arg.autoQuality : 1080;
     var height = typeof quality === 'number' ? quality
       : parseInt(String(quality), 10);
-    if (!height || height <= 0 || height > 4320) return $done({});
+    if (!height || height <= 0 || height > 4320) height = 0;
+    var enhancedAudio = !(arg.enhancedAudio === false ||
+      arg.enhancedAudio === 'false' || arg.enhancedAudio === 0 ||
+      arg.enhancedAudio === 'off');
+    if (!height && !enhancedAudio) return $done({});
     var url = ($request && $request.url) || '';
     var isInit = /\/initplayback(\?|$)/.test(url);
     var isSeg = /\/videoplayback(\?|$)/.test(url);
@@ -147,10 +160,10 @@
     try {
       manual = JSON.parse($persistentStore.read('siriusManualQuality') || '{}') || {};
     } catch (e) { manual = {}; }
-    if (videoId && manual[videoId]) return $done({});
+    var forceVideo = !!height && !(videoId && manual[videoId]);
     // Incoming sticky selection for another height = user picked it
     // manually. Respect it now and for the rest of this video.
-    if (getVar(26) === 3 && getVar(21) !== undefined &&
+    if (forceVideo && getVar(26) === 3 && getVar(21) !== undefined &&
         getVar(21) !== height) {
       if (videoId) {
         manual[videoId] = getVar(21);
@@ -161,15 +174,21 @@
             'siriusManualQuality');
         } catch (e) {}
       }
-      return $done({});
+      forceVideo = false;
     }
     var changed = false;
-    changed = setVar(stateFields, 13, 0) || changed;
-    changed = setVar(stateFields, 14, 2) || changed;
-    changed = setVar(stateFields, 16, height) || changed;
-    changed = setVar(stateFields, 21, height) || changed;
-    changed = setVar(stateFields, 26, 3) || changed;
-    changed = setVar(stateFields, 30, 0) || changed;
+    if (forceVideo) {
+      changed = setVar(stateFields, 13, 0) || changed;
+      changed = setVar(stateFields, 14, 2) || changed;
+      changed = setVar(stateFields, 16, height) || changed;
+      changed = setVar(stateFields, 21, height) || changed;
+      changed = setVar(stateFields, 26, 3) || changed;
+      changed = setVar(stateFields, 30, 0) || changed;
+    }
+    if (enhancedAudio) {
+      changed = setVar(stateFields, 24, 30) || changed;
+      changed = setVar(stateFields, 25, 30) || changed;
+    }
     if (!changed) return $done({});
     states[0].payload = encode(stateFields);
     $done({ body: encode(fields) });

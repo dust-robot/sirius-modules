@@ -26,8 +26,8 @@ RULES = [
     "DOMAIN,api.interpreter.caiyunai.com,Proxy",
     "DOMAIN,translate.volcengine.com,Proxy",
 ]
-ARG_JSON = 'argument="{"captionLang":"{{{captionLang}}}","blockUpload":{{{blockUpload}}},"blockImmersive":{{{blockImmersive}}},"blockShorts":{{{blockShorts}}},"blockAi":{{{blockAi}}},"blockGames":{{{blockGames}}},"blockStore":{{{blockStore}}},"blockVerticalLive":{{{blockVerticalLive}}},"jumpAhead":{{{jumpAhead}}},"onTheGo":{{{onTheGo}}},"lyricLang":"{{{lyricLang}}}","autoQuality":{{{autoQuality}}}"'
-REQ_ARG_JSON = 'argument="{"autoQuality":{{{autoQuality}}}"'
+ARG_JSON = 'argument="{"captionLang":"{{{captionLang}}}","blockUpload":{{{blockUpload}}},"blockImmersive":{{{blockImmersive}}},"blockShorts":{{{blockShorts}}},"blockAi":{{{blockAi}}},"blockGames":{{{blockGames}}},"blockStore":{{{blockStore}}},"blockVerticalLive":{{{blockVerticalLive}}},"jumpAhead":{{{jumpAhead}}},"onTheGo":{{{onTheGo}}},"lyricLang":"{{{lyricLang}}}","autoQuality":{{{autoQuality}}},"enhancedAudio":{{{enhancedAudio}}}"'
+REQ_ARG_JSON = 'argument="{"autoQuality":{{{autoQuality}}},"enhancedAudio":{{{enhancedAudio}}}"'
 
 OUT = Path(__file__).resolve().parent.parent / "modules"
 OUT.mkdir(exist_ok=True)
@@ -37,7 +37,7 @@ def surge_like() -> str:
     lines = [
         "#!name=Sirius YouTube Premium",
         "#!desc=Youtube Ad Full blocker with PIP player",
-        "#!arguments=captionLang:zh-Hans, blockUpload:true, blockImmersive:false, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, onTheGo:true, lyricLang:zh-Hans, autoQuality:1080",
+        "#!arguments=captionLang:zh-Hans, blockUpload:true, blockImmersive:false, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, onTheGo:true, lyricLang:zh-Hans, autoQuality:1080, enhancedAudio:true",
         "",
         "[Rule]", *RULES, "",
         "[Url Rewrite]", *REWRITES, "",
@@ -71,13 +71,14 @@ def loon() -> str:
         "onTheGo = switch,true,tag=通勤模式",
         "lyricLang = select,zh-Hans,zh-Hant,en,ja,ko,off,tag=歌词翻译语言",
         "autoQuality = select,1080,720,480,1440,2160,0,type=number,tag=自动初始画质(0关闭)",
+        "enhancedAudio = switch,true,tag=更优音质",
         "",
         "[Rule]", *RULES, "",
         "[Rewrite]", *REWRITES, "",
         "[Script]",
-        f"http-response {PATTERN} script-path={SCRIPT_URL}, requires-body=true, binary-body-mode=true, timeout=60, tag=youtube.response, argument=[{{captionLang}},{{blockUpload}},{{blockImmersive}},{{blockShorts}},{{blockAi}},{{blockGames}},{{blockStore}},{{blockVerticalLive}},{{jumpAhead}},{{onTheGo}},{{lyricLang}},{{autoQuality}}]",
+        f"http-response {PATTERN} script-path={SCRIPT_URL}, requires-body=true, binary-body-mode=true, timeout=60, tag=youtube.response, argument=[{{captionLang}},{{blockUpload}},{{blockImmersive}},{{blockShorts}},{{blockAi}},{{blockGames}},{{blockStore}},{{blockVerticalLive}},{{jumpAhead}},{{onTheGo}},{{lyricLang}},{{autoQuality}},{{enhancedAudio}}]",
         "",
-        f"http-request {REQUEST_PATTERN} script-path={REQUEST_URL}, requires-body=true, binary-body-mode=true, timeout=10, tag=youtube.request, argument=[{{autoQuality}}]",
+        f"http-request {REQUEST_PATTERN} script-path={REQUEST_URL}, requires-body=true, binary-body-mode=true, timeout=10, tag=youtube.request, argument=[{{autoQuality}},{{enhancedAudio}}]",
         "",
         "[Mitm]",
         f"hostname = {HOSTS}",
@@ -141,7 +142,8 @@ def _stash_arguments() -> list:
             ("blockStore", "隐藏商店", "true"),
             ("blockVerticalLive", "隐藏竖屏直播", "true"),
             ("jumpAhead", "精彩跳转", "true"),
-            ("onTheGo", "通勤模式", "true")]:
+            ("onTheGo", "通勤模式", "true"),
+            ("enhancedAudio", "更优音质", "true")]:
         lines += [f"  {name}:", "    type: switch",
                   f"    title: {title}", f"    default: {default}"]
     lines += ["  autoQuality:", "    type: select",
@@ -168,7 +170,8 @@ def stash() -> str:
            '\"jumpAhead\":${args.jumpAhead|json},'
            '\"onTheGo\":${args.onTheGo|json},'
            '\"lyricLang\":${args.lyricLang|json},'
-           '\"autoQuality\":${args.autoQuality|json}}')
+           '\"autoQuality\":${args.autoQuality|json},'
+           '\"enhancedAudio\":${args.enhancedAudio|json}}')
     lines = [
         "name: 'Sirius YouTube Premium'",
         "desc: 'Youtube Ad Full blocker with PIP player'",
@@ -205,7 +208,7 @@ def stash() -> str:
         "      binary-mode: true",
         "      max-size: 1048576",
         "      timeout: 10",
-        "      argument: '{\"autoQuality\":${args.autoQuality|json}}'",
+        "      argument: '{\"autoQuality\":${args.autoQuality|json},\"enhancedAudio\":${args.enhancedAudio|json}}'",
         "script-providers:",
         "  youtube.response:",
         f"    url: {SCRIPT_URL}",

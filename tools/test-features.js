@@ -154,17 +154,38 @@ const r1 = runRequest('https://rr1.googlevideo.com/initplayback?id=x', initBody)
 check('initplayback rewritten once', r1.length === 1 && !!r1[0].body);
 const state1 = parse(get(parse(r1[0].body), 2)[0]);
 check('initial quality 1080', state1.find(x => x.num === 16).value === 1080);
-check('non-sticky preference (26=1)', state1.find(x => x.num === 26).value === 1);
-check('no manual-selection lock fields',
-  ![13, 14, 21].some(n => state1.some(x => x.num === n)));
-// Manual selection afterwards: videoplayback requests untouched.
-const vpBody = new Uint8Array(fld(1, [...varFld(16, 2160), ...varFld(14, 2)]));
+// Sticky manual-selection field set (ea8a212): a non-sticky cap
+// (26=1) let ABR pick 720p on device, so init+segments now carry
+// 13=0, 14=2, 21=height, 26=3, 30=0.
+check('sticky preference (26=3)', state1.find(x => x.num === 26).value === 3);
+check('sticky lock fields set',
+  state1.find(x => x.num === 13).value === 0 &&
+  state1.find(x => x.num === 14).value === 2 &&
+  state1.find(x => x.num === 21).value === 1080 &&
+  state1.find(x => x.num === 30).value === 0);
+// Segment requests with auto ABR state are forced back to 1080.
+const vpBody = new Uint8Array(fld(1, [...varFld(16, 720), ...varFld(21, 720),
+  ...varFld(26, 1)]));
 const r2 = runRequest('https://rr1.googlevideo.com/videoplayback?id=x', vpBody);
-check('videoplayback untouched (manual override)',
-  r2.length === 1 && !r2[0].body);
+const state2 = parse(get(parse(r2[0].body), 1)[0]);
+check('videoplayback ABR forced 1080',
+  r2.length === 1 && !!r2[0].body &&
+  state2.find(x => x.num === 21).value === 1080 &&
+  state2.find(x => x.num === 26).value === 3);
+// Manual selection (incoming sticky 26=3, other height) passes through.
+const manualBody = new Uint8Array(fld(1, [...varFld(16, 720),
+  ...varFld(21, 720), ...varFld(26, 3)]));
+const r2b = runRequest('https://rr1.googlevideo.com/videoplayback?id=y',
+  manualBody);
+const state2b = parse(get(parse(r2b[0].body), 1)[0]);
+check('manual 720 untouched, enhanced audio set (manual override)',
+  r2b.length === 1 && !!r2b[0].body &&
+  state2b.find(x => x.num === 21).value === 720 &&
+  state2b.find(x => x.num === 24).value === 30 &&
+  state2b.find(x => x.num === 25).value === 30);
 // autoQuality off
 const r3 = runRequest('https://rr1.googlevideo.com/initplayback?id=x',
-  initBody, '{"autoQuality":"off"}');
-check('autoQuality off untouched', r3.length === 1 && !r3[0].body);
+  initBody, '{"autoQuality":"off","enhancedAudio":false}');
+check('autoQuality+enhancedAudio off untouched', r3.length === 1 && !r3[0].body);
 
 process.exit(failures ? 1 : 0);

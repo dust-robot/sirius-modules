@@ -60,6 +60,10 @@ arguments:
     type: switch
     title: 通勤模式
     default: true
+  enhancedAudio:
+    type: switch
+    title: 更优音质
+    default: true
   autoQuality:
     type: select
     title: 自动初始画质
@@ -98,7 +102,7 @@ http:
       binary-mode: true
       max-size: 4194304
       timeout: 60
-      argument: '{"captionLang":${args.captionLang|json},"blockUpload":${args.blockUpload|json},"blockImmersive":${args.blockImmersive|json},"blockShorts":${args.blockShorts|json},"blockAi":${args.blockAi|json},"blockGames":${args.blockGames|json},"blockStore":${args.blockStore|json},"blockVerticalLive":${args.blockVerticalLive|json},"jumpAhead":${args.jumpAhead|json},"onTheGo":${args.onTheGo|json},"lyricLang":${args.lyricLang|json},"autoQuality":${args.autoQuality|json}}'
+      argument: '{"captionLang":${args.captionLang|json},"blockUpload":${args.blockUpload|json},"blockImmersive":${args.blockImmersive|json},"blockShorts":${args.blockShorts|json},"blockAi":${args.blockAi|json},"blockGames":${args.blockGames|json},"blockStore":${args.blockStore|json},"blockVerticalLive":${args.blockVerticalLive|json},"jumpAhead":${args.jumpAhead|json},"onTheGo":${args.onTheGo|json},"lyricLang":${args.lyricLang|json},"autoQuality":${args.autoQuality|json},"enhancedAudio":${args.enhancedAudio|json}}'
     - match: '^https:\/\/[\w-]+\.googlevideo\.com\/(initplayback|videoplayback)(\?(.*))?$'
       name: youtube.request
       type: request
@@ -106,7 +110,7 @@ http:
       binary-mode: true
       max-size: 1048576
       timeout: 10
-      argument: '{"autoQuality":${args.autoQuality|json}}'
+      argument: '{"autoQuality":${args.autoQuality|json},"enhancedAudio":${args.enhancedAudio|json}}'
 script-providers:
   youtube.response:
     url: https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js
