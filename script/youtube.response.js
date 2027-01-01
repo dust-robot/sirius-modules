@@ -193,7 +193,6 @@
     try {
       $httpClient.post({ url: url, headers: headers, body: body, timeout: 20 },
         function (err, resp, data) {
-          console.log('sirius http ' + url.slice(0,60) + ' err=' + err + ' status=' + (resp && resp.status) + ' len=' + (data && data.length));
           if (err || !resp || resp.status !== 200) return cb(null);
           cb(typeof data === 'string' ? data
             : new TextDecoder().decode(new Uint8Array(__toBytes(data) || [])));

@@ -38,7 +38,7 @@ def surge_like() -> str:
         "[Rule]", *RULES, "",
         "[Url Rewrite]", *REWRITES, "",
         "[Script]",
-        f"youtube.response = type=http-response,pattern={PATTERN},requires-body=1,max-size=-1,binary-body-mode=1,timeout=60,script-path={SCRIPT_URL},{ARG_JSON}",
+        f"youtube.response = type=http-response,pattern={PATTERN},requires-body=1,max-size=4194304,binary-body-mode=1,timeout=60,script-path={SCRIPT_URL},{ARG_JSON}",
         "",
         "[MITM]",
         f"hostname = %APPEND% {HOSTS}",
