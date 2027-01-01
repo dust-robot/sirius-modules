@@ -732,8 +732,121 @@
       return changedTop ? encode(top) : bytes;
     } catch (e) { return bytes; }
   }
+  // --- Default captions on (captionLang track) ---
+  // Upstream sets audioTracks[].defaultCaptionTrackIndex + captionsInitial
+  // State=3, but live capture (2027-01-01) shows renderer-level
+  // defaultCaptionTrackIndex (field 6) absent and audioTrack visibility
+  // (field 5) absent; Android then does not auto-select. DualSubs sets
+  // visibility=2 (ON), hasDefaultTrack=true, initialState=3
+  // (ON_RECOMMENDED) and renderer default index. Mirror that here, pointing
+  // at the captionLang track (@Enhance injected or native). No forced track,
+  // no track removal: user can still switch tracks manually. Fail-open.
+  function __varVal(f) {
+    var tag = readVarint(f.raw, 0);
+    if (!tag) return null;
+    var v = readVarint(f.raw, tag[1]);
+    return v ? v[0] : null;
+  }
+  function __setVar(fields, num, value) {
+    for (var i = 0; i < fields.length; i++) {
+      if (fields[i].num === num && fields[i].wire === 0) {
+        if (__varVal(fields[i]) === value) return false;
+        fields[i] = __varFld(num, value);
+        return true;
+      }
+    }
+    var pos = fields.length;
+    for (var j = 0; j < fields.length; j++)
+      if (fields[j].num > num) { pos = j; break; }
+    fields.splice(pos, 0, __varFld(num, value));
+    return true;
+  }
+  function __captionLang() {
+    try {
+      if (typeof $argument === 'string' && $argument.indexOf('{{{') === -1) {
+        var a = JSON.parse($argument);
+        if (a && a.captionLang) return a.captionLang;
+      }
+    } catch (e) {}
+    return 'off';
+  }
+  function __fixRenderer(payload, lang) {
+    var fields = parse(payload);
+    if (!fields) return null;
+    var tracks = [], target = -1, dec = new TextDecoder();
+    fields.forEach(function (f) {
+      if (f.num !== 1 || f.wire !== 2) return;
+      var idx = tracks.length, code = null, enhance = false;
+      var tf = parse(f.payload);
+      if (tf) tf.forEach(function (x) {
+        if (x.num === 4 && x.wire === 2) code = dec.decode(new Uint8Array(x.payload));
+        if (x.num === 1 && x.wire === 2 &&
+            dec.decode(new Uint8Array(x.payload)).indexOf('&xlang=') !== -1)
+          enhance = true;
+      });
+      tracks.push(code);
+      if (code === lang && (target === -1 || enhance)) target = idx;
+    });
+    if (!tracks.length || target === -1) return null;
+    var changed = __setVar(fields, 6, target);
+    fields.forEach(function (f) {
+      if (f.num !== 2 || f.wire !== 2) return;
+      var af = parse(f.payload);
+      if (!af) return;
+      var has = false;
+      af.forEach(function (x) {
+        if (x.num === 2 && x.wire === 0 && __varVal(x) === target) has = true;
+      });
+      var c = false;
+      if (!has) { af.push(__varFld(2, target)); c = true; }
+      c = __setVar(af, 3, target) || c;
+      c = __setVar(af, 5, 2) || c;
+      c = __setVar(af, 6, 1) || c;
+      c = __setVar(af, 11, 3) || c;
+      if (c) { f.payload = encode(af); changed = true; }
+    });
+    return changed ? encode(fields) : null;
+  }
+  function __defaultCaptions(bytes) {
+    try {
+      var lang = __captionLang();
+      if (!lang || lang === 'off') return bytes;
+      function walk(buf, depth) {
+        if (depth > 8) return null;
+        var fields = parse(buf);
+        if (!fields) return null;
+        var changed = false;
+        fields.forEach(function (f) {
+          if (f.wire !== 2) return;
+          if (f.num === 51621377) {
+            var out = __fixRenderer(f.payload, lang);
+            if (out) { f.payload = out; changed = true; }
+            return;
+          }
+          if (f.payload.length > 100) {
+            var sub = walk(f.payload, depth + 1);
+            if (sub) { f.payload = sub; changed = true; }
+          }
+        });
+        return changed ? encode(fields) : null;
+      }
+      return walk(bytes, 0) || bytes;
+    } catch (e) { return bytes; }
+  }
   function __labelFixResult(result) {
     try {
+      if (/\/youtubei\/v1\/(player|get_watch)(\?|$)/.test(__ttUrl)) {
+        var rawP = result && result.body != null ? result.body
+          : ($response.bodyBytes != null ? $response.bodyBytes : $response.body);
+        var bytesP = __toBytes(rawP);
+        if (!bytesP) return result;
+        var outP = __defaultCaptions(bytesP);
+        if (outP === bytesP) return result;
+        var nextP = {};
+        if (result) for (var kp in result) nextP[kp] = result[kp];
+        nextP.body = new Uint8Array(outP);
+        return nextP;
+      }
       if (!/\/youtubei\/v1\/next(\?|$)/.test(__ttUrl)) return result;
       var raw = result && result.body != null ? result.body
         : ($response.bodyBytes != null ? $response.bodyBytes : $response.body);
