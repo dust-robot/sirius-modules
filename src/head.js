@@ -1,8 +1,26 @@
-// Combined: Maasea script + targeted sponsor strip for streaming_browse.
-// Concord runs only first matching http-response script, so one file.
+// Sirius head: runs before Maasea upstream in one combined script
+// (Concord runs only the first matching http-response script).
+// Features: home sponsor-ad strip (streaming_browse), external-API
+// subtitle translation (timedtext xlang) + default caption track
+// (player/get_watch), comment click-to-translate + label fix +
+// translate-button injection for buttonless comments (next /
+// perform_comment_action), upstream update-notice suppression.
+// Every path fail-open; exactly one $done per response (__doneOnce).
 (function () {
   var __realDone = $done;
   var __finished = false;
+  var __asyncPending = false;
+  // Single exit point: async translation (timedtext/comment) finishes
+  // after upstream code has run, and upstream may throw synchronously
+  // into the tail fallback meanwhile. __asyncPending makes the fallback
+  // stand down; __doneOnce guarantees the response ends exactly once
+  // whichever path (translation, early return, catch, fallback) wins.
+  function __doneOnce(result) {
+    if (__finished) return;
+    __finished = true;
+    __asyncPending = false;
+    __realDone(result);
+  }
   // Drop upstream "script needs update" notice for endpoints it does not
   // recognize (perform_comment_action etc.); pass other notifications.
   try {
@@ -374,11 +392,12 @@
     }
   }
   function __translateTimedtext() {
+    __asyncPending = true;
     var target = decodeURIComponent(__ttMatch[1]);
     var src = __param('lang');
     var body = __decodeBody();
     var parsed = body && __parseCues(body);
-    if (!parsed) return __realDone({});
+    if (!parsed) return __doneOnce({});
     // Dedupe identical cue texts; batch by ~3500 chars; max 8 parallel.
     var uniq = [], seen = {};
     parsed.cues.forEach(function (cue) {
@@ -410,7 +429,7 @@
       var map = {};
       uniq.forEach(function (line, i) { map[line] = uniqOut[i]; });
       var translated = parsed.cues.map(function (cue) { return map[cue.text]; });
-      __realDone({ body: __rebuild(parsed, translated) });
+      __doneOnce({ body: __rebuild(parsed, translated) });
     }
     function pump() {
       while (running < 8 && next < batches.length) {
@@ -424,7 +443,7 @@
         })(next++);
       }
     }
-    if (!batches.length) return __realDone({});
+    if (!batches.length) return __doneOnce({});
     pump();
   }
   // --- Comment click-to-translate -> Chinese ---
@@ -434,7 +453,6 @@
   // Only act when response metadata says PerformTranslate, so like/dislike
   // etc. perform_comment_action responses pass through byte-identical.
   var __commentMatch = /\/youtubei\/v1\/comment\/perform_comment_action(\?|$)/.test(__ttUrl);
-  var __asyncPending = false;
   function __commentRuns(bytes, translated) {
     // translated=null: collect run texts. Else rebuild consuming queue.
     var queue = translated ? translated.slice() : null;
@@ -478,14 +496,15 @@
     return collected;
   }
   function __translateComment() {
+    __asyncPending = true;
     var raw = $response.bodyBytes != null ? $response.bodyBytes : $response.body;
     var bytes = __toBytes(raw);
-    if (!bytes) return __realDone({});
+    if (!bytes) return __doneOnce({});
     if (__indexOfBytes(bytes,
         [80, 101, 114, 102, 111, 114, 109, 84, 114, 97, 110, 115, 108,
-         97, 116, 101]) === -1) return __realDone({});
+         97, 116, 101]) === -1) return __doneOnce({});
     var runs = __commentRuns(bytes, null);
-    if (!runs || !runs.length) return __realDone({});
+    if (!runs || !runs.length) return __doneOnce({});
     // Translate line by line to preserve comment line breaks.
     var lines = [], shape = [];
     runs.forEach(function (run) {
@@ -494,15 +513,12 @@
       parts.forEach(function (p) { lines.push(p); });
     });
     var todo = lines.filter(function (l) { return /[A-Za-z]/.test(l); });
-    if (!todo.length) return __realDone({});
-    __asyncPending = true;
+    if (!todo.length) return __doneOnce({});
     var guard = setTimeout(function () { finish(null); }, 45000);
     function finish(out) {
       if (__finished) return;
-      __finished = true;
-      __asyncPending = false;
       clearTimeout(guard);
-      if (!out || out.length !== expanded.flat.length) return __realDone({});
+      if (!out || out.length !== expanded.flat.length) return __doneOnce({});
       out = expanded.rebuild(out);
       var ti = 0;
       var doneLines = lines.map(function (l) {
@@ -515,8 +531,8 @@
       });
       var rebuilt = null;
       try { rebuilt = __commentRuns(bytes, doneRuns); } catch (e) {}
-      if (!rebuilt || rebuilt === bytes) return __realDone({});
-      __realDone({ body: __fixLabels(rebuilt) });
+      if (!rebuilt || rebuilt === bytes) return __doneOnce({});
+      __doneOnce({ body: __fixLabels(rebuilt) });
     }
     // Chunk by ~3500 chars like subtitles; sequential is fine (one comment).
     var expanded = __expandLines(todo);
@@ -998,26 +1014,23 @@
   if (__commentMatch) {
     globalThis.$done = function () {};
     try { __translateComment(); }
-    catch (e) { console.log('yt comment translate error: ' + e); if (!__finished) __realDone({}); }
+    catch (e) { console.log('yt comment translate error: ' + e); __doneOnce({}); }
   } else if (__ttMatch) {
     // Swallow upstream $done; translation finishes the response.
     globalThis.$done = function () {};
     globalThis.__ytCombinedFallback = function () {};
     try { __translateTimedtext(); }
-    catch (e) { console.log('yt translate error: ' + e); __realDone({}); }
+    catch (e) { console.log('yt translate error: ' + e); __doneOnce({}); }
   } else {
   globalThis.$done = function (result) {
     if (__finished) return;
-    __finished = true;
-    __realDone(__labelFixResult(__strip(result || {})));
+    __doneOnce(__labelFixResult(__strip(result || {})));
   };
   }
   globalThis.__ytCombinedFallback = function (e) {
     if (__asyncPending) return;
     console.log('yt-combined Maasea error, strip-only fallback: ' + e);
-    if (__finished) return;
-    __finished = true;
-    __realDone(__strip({}));
+    __doneOnce(__strip({}));
   };
 })();
 try {
