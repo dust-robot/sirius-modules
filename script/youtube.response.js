@@ -3,6 +3,18 @@
 (function () {
   var __realDone = $done;
   var __finished = false;
+  // Drop upstream "script needs update" notice for endpoints it does not
+  // recognize (perform_comment_action etc.); pass other notifications.
+  try {
+    if (typeof $notification !== 'undefined' && $notification.post) {
+      var __realPost = $notification.post.bind($notification);
+      $notification.post = function (title, subtitle, body, opts) {
+        var text = [title, subtitle, body].join(' ');
+        if (text.indexOf('脚本需要更新') >= 0) return;
+        return __realPost(title, subtitle, body, opts);
+      };
+    }
+  } catch (e) {}
   function readVarint(b, pos) {
     var result = 0, shift = 0;
     while (pos < b.length) {
@@ -267,9 +279,9 @@
   }
   function __translateBatch(lines, src, target, cb) {
     if (target.indexOf('zh') === 0) {
-      __caiyun(lines, src, function (out) {
+      __volcengine(lines, src, function (out) {
         if (out) return cb(out);
-        __volcengine(lines, src, function (out2) {
+        __caiyun(lines, src, function (out2) {
           if (out2) return cb(out2);
           __gtx(lines, src, target, cb);
         });
@@ -455,7 +467,7 @@
   // (verified), but running the same pass there is a harmless no-op.
   var __labelTargets = {
     '777/1/1/3/40/9/2': { '翻译成英语': '翻译成中文' },
-    '777/1/1/3/43/3/5': { '查看原文（由 Google 翻译）': '查看原文（由彩云翻译）' }
+    '777/1/1/3/43/3/5': { '查看原文（由 Google 翻译）': '查看原文（由火山翻译）' }
   };
   function __fixLabels(bytes) {
     try {
@@ -731,7 +743,7 @@
         var nextS = {};
         if (result) for (var k in result) nextS[k] = result[k];
         nextS.body = raw.split('翻译成英语').join('翻译成中文')
-          .split('查看原文（由 Google 翻译）').join('查看原文（由彩云翻译）');
+          .split('查看原文（由 Google 翻译）').join('查看原文（由火山翻译）');
         return nextS;
       }
       var bytes = __toBytes(raw);
