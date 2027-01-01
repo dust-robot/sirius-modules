@@ -467,7 +467,7 @@
   // (verified), but running the same pass there is a harmless no-op.
   var __labelTargets = {
     '777/1/1/3/40/9/2': { '翻译成英语': '翻译成中文' },
-    '777/1/1/3/43/3/5': { '查看原文（由 Google 翻译）': '查看原文（由火山翻译）' }
+    '777/1/1/3/43/3/5': { '查看原文（由 Google 翻译）': '查看原文' }
   };
   function __fixLabels(bytes) {
     try {
@@ -743,7 +743,7 @@
         var nextS = {};
         if (result) for (var k in result) nextS[k] = result[k];
         nextS.body = raw.split('翻译成英语').join('翻译成中文')
-          .split('查看原文（由 Google 翻译）').join('查看原文（由火山翻译）');
+          .split('查看原文（由 Google 翻译）').join('查看原文');
         return nextS;
       }
       var bytes = __toBytes(raw);
