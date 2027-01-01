@@ -35,8 +35,14 @@
       out.push(byte);
     } while (v > 0);
   }
+  // Zero-copy field scan: payload/raw are subarray views, never copies.
+  // Plain JS arrays of byte numbers cost ~10x the bytes in QuickJS and
+  // OOM-killed the script on 2.5MB get_watch responses (2027-01-01).
   function parse(b) {
     var fields = [], pos = 0;
+    var view = function (s, e) {
+      return b.subarray ? b.subarray(s, e) : b.slice(s, e);
+    };
     while (pos < b.length) {
       var start = pos;
       var tag = readVarint(b, pos);
@@ -48,42 +54,75 @@
         var v = readVarint(b, pos);
         if (!v) return null;
         pos = v[1];
-        fields.push({ num: num, wire: wire, raw: b.slice(start, pos) });
+        fields.push({ num: num, wire: wire, raw: view(start, pos) });
       } else if (wire === 1) {
         if (pos + 8 > b.length) return null;
         pos += 8;
-        fields.push({ num: num, wire: wire, raw: b.slice(start, pos) });
+        fields.push({ num: num, wire: wire, raw: view(start, pos) });
       } else if (wire === 5) {
         if (pos + 4 > b.length) return null;
         pos += 4;
-        fields.push({ num: num, wire: wire, raw: b.slice(start, pos) });
+        fields.push({ num: num, wire: wire, raw: view(start, pos) });
       } else if (wire === 2) {
         var len = readVarint(b, pos);
         if (!len) return null;
         pos = len[1];
         if (pos + len[0] > b.length) return null;
-        var payload = b.slice(pos, pos + len[0]);
+        var payload = view(pos, pos + len[0]);
         pos += len[0];
         fields.push({ num: num, wire: wire, payload: payload });
       } else return null;
     }
     return pos === b.length ? fields : null;
   }
+  function varintLen(v) {
+    var n = 1;
+    while (v >= 128) { v = Math.floor(v / 128); n++; }
+    return n;
+  }
   function encode(fields) {
-    var out = [];
+    var total = 0;
     fields.forEach(function (f) {
-      if (f.wire !== 2) { for (var i=0;i<f.raw.length;i++) out.push(f.raw[i]); return; }
-      writeVarint(out, f.num * 8 + 2);
-      writeVarint(out, f.payload.length);
-      for (var j=0;j<f.payload.length;j++) out.push(f.payload[j]);
+      total += f.wire !== 2 ? f.raw.length
+        : varintLen(f.num * 8 + 2) + varintLen(f.payload.length) +
+          f.payload.length;
+    });
+    var out = new Uint8Array(total), pos = 0;
+    var putVarint = function (v) {
+      while (v >= 128) { out[pos++] = (v % 128) | 0x80; v = Math.floor(v / 128); }
+      out[pos++] = v;
+    };
+    fields.forEach(function (f) {
+      if (f.wire !== 2) { out.set(f.raw, pos); pos += f.raw.length; return; }
+      putVarint(f.num * 8 + 2);
+      putVarint(f.payload.length);
+      out.set(f.payload, pos);
+      pos += f.payload.length;
     });
     return out;
   }
+  function __indexOfBytes(hay, needle, from) {
+    var i = from || 0, last = hay.length - needle.length;
+    while (i <= last) {
+      i = hay.indexOf ? hay.indexOf(needle[0], i) : -1;
+      if (i === -1 || i > last) return -1;
+      var ok = true;
+      for (var j = 1; j < needle.length; j++)
+        if (hay[i + j] !== needle[j]) { ok = false; break; }
+      if (ok) return i;
+      i++;
+    }
+    return -1;
+  }
+  var __adMarkers = [
+    [112, 97, 103, 101, 97, 100],              // pagead
+    [97, 99, 108, 107],                        // aclk
+    [232, 181, 158, 229, 138, 169, 229, 149, 134] // 赞助商
+  ];
   function isAd(payload) {
-    var text = '';
-    for (var i = 0; i < payload.length; i++) text += String.fromCharCode(payload[i]);
-    return text.indexOf('pagead') !== -1 || text.indexOf('aclk') !== -1 ||
-      text.indexOf('\xe8\xb5\x9e\xe5\x8a\xa9\xe5\x95\x86') !== -1;
+    for (var i = 0; i < __adMarkers.length; i++)
+      if (__indexOfBytes(payload, __adMarkers[i]) !== -1) return true;
+    return false;
   }
   // Recursively locate sectionListRenderer (ext 49399797) at any depth:
   // wrappers vary (f10 direct, or f9 -> 58173949 -> 58174010 -> f4).
@@ -107,7 +146,9 @@
         }
         return;
       }
-      if (f.payload.length > 1000) {
+      // Only descend where a sectionListRenderer tag actually occurs.
+      if (f.payload.length > 1000 &&
+          __indexOfBytes(f.payload, [170, 255, 184, 188, 1]) !== -1) {
         var out = process(f.payload, depth + 1);
         if (out !== f.payload) { f.payload = out; changed = true; }
       }
@@ -118,9 +159,12 @@
     return process(bytes, 0);
   }
   function __toBytes(raw) {
-    if (!raw || raw.length === 0) return null;
-    return Array.prototype.slice.call(
-      raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw);
+    if (!raw || raw.length === 0 || typeof raw === 'string') return null;
+    if (raw instanceof Uint8Array) return raw;
+    if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
+    if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(raw))
+      return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+    return Uint8Array.from(raw);
   }
   function __strip(result) {
     try {
@@ -129,12 +173,12 @@
       var raw = result && result.body != null ? result.body
         : ($response.bodyBytes != null ? $response.bodyBytes : $response.body);
       var bytes = __toBytes(raw);
-      if (!bytes) return result;
+      if (!bytes || !isAd(bytes)) return result;
       var out = strip(bytes);
       if (out === bytes) return result;
       var next = {};
       if (result) for (var k in result) next[k] = result[k];
-      next.body = new Uint8Array(out);
+      next.body = out;
       return next;
     } catch (e) {
       console.log('yt strip error: ' + e);
@@ -156,7 +200,7 @@
     var raw = $response.bodyBytes != null ? $response.bodyBytes : $response.body;
     if (typeof raw === 'string') return raw;
     var bytes = __toBytes(raw);
-    return bytes ? new TextDecoder().decode(new Uint8Array(bytes)) : '';
+    return bytes ? new TextDecoder().decode(bytes) : '';
   }
   function __unescapeXml(t) {
     return t.replace(/<[^>]+>/g, '')
@@ -207,7 +251,7 @@
         function (err, resp, data) {
           if (err || !resp || resp.status !== 200) return cb(null);
           cb(typeof data === 'string' ? data
-            : new TextDecoder().decode(new Uint8Array(__toBytes(data) || [])));
+            : new TextDecoder().decode(__toBytes(data) || new Uint8Array(0)));
         });
     } catch (e) { cb(null); }
   }
@@ -268,7 +312,7 @@
         if (err || !resp || resp.status !== 200) return cb(null);
         try {
           var text = (typeof data === 'string' ? data
-            : new TextDecoder().decode(new Uint8Array(__toBytes(data) || [])));
+            : new TextDecoder().decode(__toBytes(data) || new Uint8Array(0)));
           var joined = JSON.parse(text)[0].map(function (x) { return x[0]; }).join('');
           var out = joined.split(/\s*@@@\s*/);
           if (out.length === lines.length) return cb(out);
@@ -364,13 +408,12 @@
         var key = next.join('/');
         if (key === '777/1/1/3/40/10/1') {
           var text;
-          try { text = new TextDecoder().decode(new Uint8Array(f.payload)); }
+          try { text = new TextDecoder().decode(f.payload); }
           catch (e) { return null; }
           if (!text || !/[A-Za-z]/.test(text)) continue;
           if (queue) {
             if (!queue.length) return null;
-            f.payload = Array.prototype.slice.call(
-              new TextEncoder().encode(queue.shift()));
+            f.payload = new TextEncoder().encode(queue.shift());
             changed = true;
           } else collected.push(text);
         } else if ('777/1/1/3/40/10'.indexOf(key) === 0 &&
@@ -396,15 +439,9 @@
     var raw = $response.bodyBytes != null ? $response.bodyBytes : $response.body;
     var bytes = __toBytes(raw);
     if (!bytes) return __realDone({});
-    var marker = 'PerformTranslate';
-    var hasMarker = false;
-    outer: for (var i = 0; i + marker.length <= bytes.length; i++) {
-      for (var j = 0; j < marker.length; j++) {
-        if (bytes[i + j] !== marker.charCodeAt(j)) continue outer;
-      }
-      hasMarker = true; break;
-    }
-    if (!hasMarker) return __realDone({});
+    if (__indexOfBytes(bytes,
+        [80, 101, 114, 102, 111, 114, 109, 84, 114, 97, 110, 115, 108,
+         97, 116, 101]) === -1) return __realDone({});
     var runs = __commentRuns(bytes, null);
     if (!runs || !runs.length) return __realDone({});
     // Translate line by line to preserve comment line breaks.
@@ -436,7 +473,7 @@
       var rebuilt = null;
       try { rebuilt = __commentRuns(bytes, doneRuns); } catch (e) {}
       if (!rebuilt || rebuilt === bytes) return __realDone({});
-      __realDone({ body: new Uint8Array(__fixLabels(rebuilt)) });
+      __realDone({ body: __fixLabels(rebuilt) });
     }
     // Chunk by ~3500 chars like subtitles; sequential is fine (one comment).
     var batches = [], cur = [], curLen = 0;
@@ -472,9 +509,15 @@
   function __fixLabels(bytes) {
     try {
       var dec = new TextDecoder(), enc = new TextEncoder();
-      var probe = dec.decode(new Uint8Array(bytes));
-      if (probe.indexOf('翻译成英语') === -1 &&
-          probe.indexOf('查看原文（由 Google 翻译）') === -1) return bytes;
+      // Byte probe instead of decoding the whole (up to ~1MB) body.
+      if (__indexOfBytes(bytes,
+            [231, 191, 187, 232, 175, 145, 230, 136, 144, 232, 139, 177,
+             232, 175, 173]) === -1 &&
+          __indexOfBytes(bytes,
+            [230, 159, 165, 231, 156, 139, 229, 142, 159, 230, 150, 135,
+             239, 188, 136, 231, 148, 177, 32, 71, 111, 111, 103, 108,
+             101, 32, 231, 191, 187, 232, 175, 145, 239, 188, 137]) === -1)
+        return bytes;
       function walk(buf, path) {
         var fields = parse(buf);
         if (!fields) return null;
@@ -485,9 +528,9 @@
           var next = path.concat(f.num), key = next.join('/');
           var map = __labelTargets[key];
           if (map) {
-            var text = dec.decode(new Uint8Array(f.payload));
+            var text = dec.decode(f.payload);
             if (map[text]) {
-              f.payload = Array.prototype.slice.call(enc.encode(map[text]));
+              f.payload = enc.encode(map[text]);
               changed = true;
             }
             continue;
@@ -590,7 +633,7 @@
                 var tokFields = parse(tokWrap); if (!tokFields) return;
                 var tok = __getFld(tokFields, 1); if (!tok) return;
                 try {
-                  var tokStr = dec.decode(new Uint8Array(tok)).split('%3D').join('=');
+                  var tokStr = dec.decode(tok).split('%3D').join('=');
                   var bin = atob(tokStr.split('-').join('+').split('_').join('/'));
                   var raw = [];
                   for (var i = 0; i < bin.length; i++) raw.push(bin.charCodeAt(i));
@@ -641,7 +684,7 @@
               var tokFields = parse(tokWrap); if (!tokFields) return;
               var tok = __getFld(tokFields, 1); if (!tok) return;
               try {
-                var tokStr = dec.decode(new Uint8Array(tok)).split('%3D').join('=');
+                var tokStr = dec.decode(tok).split('%3D').join('=');
                 var raw = [];
                 var bin = atob(tokStr.split('-').join('+').split('_').join('/'));
                 for (var i = 0; i < bin.length; i++) raw.push(bin.charCodeAt(i));
@@ -691,13 +734,13 @@
               if (!id || !wrapper) return;
               var wrapFields = parse(wrapper); if (!wrapFields) return;
               var body = __getFld(wrapFields, 1); if (!body) return;
-              var text = dec.decode(new Uint8Array(body));
+              var text = dec.decode(body);
               if (!text.trim() || !__needsButton(text)) return;
-              var idStr = dec.decode(new Uint8Array(id));
+              var idStr = dec.decode(id);
               var f31 = encode([
                 __fld(2, id),
                 __fld(3, encode([__fld(1, wrapper)])),
-                __fld(4, Array.prototype.slice.call(enc.encode('en'))),
+                __fld(4, enc.encode('en')),
                 __varFld(5, idStr.indexOf('.') !== -1 ? 1 : 0),
                 __fld(6, session)
               ]);
@@ -705,12 +748,12 @@
               var action = encode([__fld(169495254, encode([
                 __fld(2, tracking),
                 __fld(65929205, encode([
-                  __fld(1, Array.prototype.slice.call(enc.encode(token)))
+                  __fld(1, enc.encode(token))
                 ]))
               ]))]);
               var button = encode([
                 __fld(1, action),
-                __fld(2, Array.prototype.slice.call(enc.encode('翻译成中文')))
+                __fld(2, enc.encode('翻译成中文'))
               ]);
               var pos = cFields.length;
               for (var i = 0; i < cFields.length; i++)
@@ -779,9 +822,9 @@
       var idx = tracks.length, code = null, enhance = false;
       var tf = parse(f.payload);
       if (tf) tf.forEach(function (x) {
-        if (x.num === 4 && x.wire === 2) code = dec.decode(new Uint8Array(x.payload));
+        if (x.num === 4 && x.wire === 2) code = dec.decode(x.payload);
         if (x.num === 1 && x.wire === 2 &&
-            dec.decode(new Uint8Array(x.payload)).indexOf('&xlang=') !== -1)
+            dec.decode(x.payload).indexOf('&xlang=') !== -1)
           enhance = true;
       });
       tracks.push(code);
@@ -807,30 +850,102 @@
     });
     return changed ? encode(fields) : null;
   }
+  // Targeted renderer fix. The old version recursively parsed every
+  // >100B field in the whole response; on 2.5MB get_watch that built
+  // >100MB of plain-array copies and OOM-killed the script, taking
+  // ad-strip/background (upstream result) down with it. Now: byte-search
+  // the renderer extension tag, validate the ~0.5KB renderer, then
+  // rebuild only the ancestor chain containing it (zero-copy scans,
+  // one typed-array copy per ancestor level). Any failure returns the
+  // upstream body untouched, so captions can never break playback.
+  function __scanRange(b, start, end) {
+    var fields = [], pos = start;
+    while (pos < end) {
+      var tagStart = pos;
+      var tag = readVarint(b, pos);
+      if (!tag || tag[1] > end) return null;
+      pos = tag[1];
+      var num = Math.floor(tag[0] / 8), wire = tag[0] % 8;
+      if (num <= 0 || num > 536870911) return null;
+      if (wire === 0) {
+        var v = readVarint(b, pos);
+        if (!v || v[1] > end) return null;
+        pos = v[1];
+        fields.push({ num: num, wire: wire, tagStart: tagStart, end: pos });
+      } else if (wire === 1 || wire === 5) {
+        pos += wire === 1 ? 8 : 4;
+        if (pos > end) return null;
+        fields.push({ num: num, wire: wire, tagStart: tagStart, end: pos });
+      } else if (wire === 2) {
+        var len = readVarint(b, pos);
+        if (!len || len[1] + len[0] > end) return null;
+        fields.push({ num: num, wire: wire, tagStart: tagStart,
+          payloadStart: len[1], payloadEnd: len[1] + len[0],
+          end: len[1] + len[0] });
+        pos = len[1] + len[0];
+      } else return null;
+    }
+    return pos === end ? fields : null;
+  }
+  function __concatParts(parts) {
+    var total = 0;
+    parts.forEach(function (p) { total += p.length; });
+    var out = new Uint8Array(total), pos = 0;
+    parts.forEach(function (p) { out.set(p, pos); pos += p.length; });
+    return out;
+  }
+  function __rebuildAround(b, start, end, tStart, tEnd, replacement, depth) {
+    if (depth > 12) return null;
+    var fields = __scanRange(b, start, end);
+    if (!fields) return null;
+    for (var i = 0; i < fields.length; i++) {
+      var f = fields[i];
+      if (f.tagStart > tStart || tEnd > f.end) continue;
+      if (f.tagStart === tStart && f.end === tEnd) {
+        if (f.num !== 51621377 || f.wire !== 2) return null;
+        return __concatParts([b.subarray(start, tStart), replacement,
+          b.subarray(tEnd, end)]);
+      }
+      if (f.wire !== 2) return null;
+      var sub = __rebuildAround(b, f.payloadStart, f.payloadEnd,
+        tStart, tEnd, replacement, depth + 1);
+      if (!sub) return null;
+      var head = new Uint8Array(varintLen(f.num * 8 + 2) +
+        varintLen(sub.length));
+      var hp = 0;
+      [f.num * 8 + 2, sub.length].forEach(function (v) {
+        while (v >= 128) { head[hp++] = (v % 128) | 0x80; v = Math.floor(v / 128); }
+        head[hp++] = v;
+      });
+      return __concatParts([b.subarray(start, f.tagStart), head, sub,
+        b.subarray(f.end, end)]);
+    }
+    return null;
+  }
   function __defaultCaptions(bytes) {
     try {
       var lang = __captionLang();
-      if (!lang || lang === 'off') return bytes;
-      function walk(buf, depth) {
-        if (depth > 8) return null;
-        var fields = parse(buf);
-        if (!fields) return null;
-        var changed = false;
-        fields.forEach(function (f) {
-          if (f.wire !== 2) return;
-          if (f.num === 51621377) {
-            var out = __fixRenderer(f.payload, lang);
-            if (out) { f.payload = out; changed = true; }
-            return;
-          }
-          if (f.payload.length > 100) {
-            var sub = walk(f.payload, depth + 1);
-            if (sub) { f.payload = sub; changed = true; }
-          }
-        });
-        return changed ? encode(fields) : null;
+      if (!lang || lang === 'off' || bytes.length > 8388608) return bytes;
+      var tag = [138, 224, 245, 196, 1]; // field 51621377, wire 2
+      var cur = bytes, pos = 0, fixed = 0;
+      while (fixed < 8) {
+        var occ = __indexOfBytes(cur, tag, pos);
+        if (occ === -1) break;
+        var len = readVarint(cur, occ + tag.length);
+        if (!len || len[0] > 65536 || len[1] + len[0] > cur.length) {
+          pos = occ + 1; continue;
+        }
+        var payload = __fixRenderer(cur.subarray(len[1], len[1] + len[0]), lang);
+        if (!payload) { pos = occ + 1; continue; }
+        var replacement = encode([{ num: 51621377, wire: 2, payload: payload }]);
+        var rebuilt = __rebuildAround(cur, 0, cur.length, occ,
+          len[1] + len[0], replacement, 0);
+        if (!rebuilt) { pos = occ + 1; continue; }
+        cur = rebuilt;
+        fixed++;
+        pos = occ + replacement.length;
       }
-      return walk(bytes, 0) || bytes;
+      return cur;
     } catch (e) { return bytes; }
   }
   function __labelFixResult(result) {
@@ -844,7 +959,7 @@
         if (outP === bytesP) return result;
         var nextP = {};
         if (result) for (var kp in result) nextP[kp] = result[kp];
-        nextP.body = new Uint8Array(outP);
+        nextP.body = outP;
         return nextP;
       }
       if (!/\/youtubei\/v1\/next(\?|$)/.test(__ttUrl)) return result;
@@ -865,7 +980,7 @@
       if (out === bytes) return result;
       var next = {};
       if (result) for (var k2 in result) next[k2] = result[k2];
-      next.body = new Uint8Array(out);
+      next.body = out;
       return next;
     } catch (e) { return result; }
   }
