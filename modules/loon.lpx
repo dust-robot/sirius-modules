@@ -2,7 +2,7 @@
 #!desc=Youtube Ad Full blocker with PIP player
 
 [Argument]
-captionLang = input,off,tag=字幕翻译语言
+captionLang = select,zh-Hans,zh-Hant,en,ja,ko,off,tag=字幕翻译语言
 blockUpload = switch,true,tag=屏蔽上传按钮
 blockImmersive = switch,false,tag=屏蔽沉浸模式入口
 blockShorts = switch,true,tag=屏蔽Shorts
@@ -12,8 +12,8 @@ blockStore = switch,true,tag=隐藏商店
 blockVerticalLive = switch,true,tag=隐藏竖屏直播
 jumpAhead = switch,true,tag=精彩跳转
 onTheGo = switch,true,tag=通勤模式
-lyricLang = input,zh-Hans,tag=歌词翻译语言
-autoQuality = input,1080,tag=自动初始画质
+lyricLang = select,zh-Hans,zh-Hant,en,ja,ko,off,tag=歌词翻译语言
+autoQuality = select,1080,720,480,1440,2160,0,type=number,tag=自动初始画质(0关闭)
 
 [Rule]
 AND,((DOMAIN-SUFFIX,googlevideo.com), (PROTOCOL,UDP)),REJECT

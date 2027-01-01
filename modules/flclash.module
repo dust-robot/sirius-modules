@@ -1,23 +1,116 @@
-#!name=Sirius YouTube Premium
-#!desc=Youtube Ad Full blocker with PIP player
-#!arguments=captionLang:off, blockUpload:true, blockImmersive:false, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, onTheGo:true, lyricLang:zh-Hans, autoQuality:1080
-
-[Rule]
-AND,((DOMAIN-SUFFIX,googlevideo.com), (PROTOCOL,UDP)),REJECT
-AND,((DOMAIN,youtubei.googleapis.com), (PROTOCOL,UDP)),REJECT
-DOMAIN,api.interpreter.caiyunai.com,Proxy
-DOMAIN,translate.volcengine.com,Proxy
-
-[Url Rewrite]
-^https?:\/\/[\w-]+\.googlevideo\.com\/(?!(dclk_video_ads|videoplayback\?)).+&oad _ reject-200
-^https?:\/\/(www|s)\.youtube\.com\/api\/stats\/ads _ reject-200
-^https?:\/\/(www|s)\.youtube\.com\/(pagead|ptracking) _ reject-200
-^https?:\/\/s\.youtube\.com\/api\/stats\/qoe\?adcontext _ reject-200
-(^https?:\/\/[\w-]+\.googlevideo\.com\/(?!dclk_video_ads).+?)&ctier=L(&.+?),ctier,(.+) $1$2$3 302
-
-[Script]
-youtube.response = type=http-response,pattern=^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s|music)\.youtube\.com\/api\/timedtext)(\?(.*))?$,requires-body=1,max-size=4194304,binary-body-mode=1,timeout=60,script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js,argument="{"captionLang":"{{{captionLang}}}","blockUpload":{{{blockUpload}}},"blockImmersive":{{{blockImmersive}}},"blockShorts":{{{blockShorts}}},"blockAi":{{{blockAi}}},"blockGames":{{{blockGames}}},"blockStore":{{{blockStore}}},"blockVerticalLive":{{{blockVerticalLive}}},"jumpAhead":{{{jumpAhead}}},"onTheGo":{{{onTheGo}}},"lyricLang":"{{{lyricLang}}}","autoQuality":{{{autoQuality}}}"
-youtube.request = type=http-request,pattern=^https:\/\/[\w-]+\.googlevideo\.com\/initplayback(\?(.*))?$,requires-body=1,max-size=1048576,binary-body-mode=1,timeout=10,script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.request.js,argument="{"autoQuality":{{{autoQuality}}}"
-
-[MITM]
-hostname = %APPEND% -redirector*.googlevideo.com,*.googlevideo.com,www.youtube.com,s.youtube.com,music.youtube.com,youtubei.googleapis.com
+name: 'Sirius YouTube Premium'
+desc: 'Youtube Ad Full blocker with PIP player'
+arguments-version: 1
+arguments:
+  captionLang:
+    type: select
+    title: 字幕翻译语言
+    default: zh-Hans
+    options:
+      - {value: zh-Hans, label: 简体中文}
+      - {value: zh-Hant, label: 繁體中文}
+      - {value: en, label: 英语}
+      - {value: ja, label: 日语}
+      - {value: ko, label: 韩语}
+      - {value: off, label: 关闭}
+  lyricLang:
+    type: select
+    title: 歌词翻译语言
+    default: zh-Hans
+    options:
+      - {value: zh-Hans, label: 简体中文}
+      - {value: zh-Hant, label: 繁體中文}
+      - {value: en, label: 英语}
+      - {value: ja, label: 日语}
+      - {value: ko, label: 韩语}
+      - {value: off, label: 关闭}
+  blockUpload:
+    type: switch
+    title: 屏蔽上传按钮
+    default: true
+  blockImmersive:
+    type: switch
+    title: 屏蔽沉浸模式入口
+    default: false
+  blockShorts:
+    type: switch
+    title: 屏蔽Shorts
+    default: true
+  blockAi:
+    type: switch
+    title: 隐藏AI助手
+    default: true
+  blockGames:
+    type: switch
+    title: 隐藏游戏
+    default: true
+  blockStore:
+    type: switch
+    title: 隐藏商店
+    default: true
+  blockVerticalLive:
+    type: switch
+    title: 隐藏竖屏直播
+    default: true
+  jumpAhead:
+    type: switch
+    title: 精彩跳转
+    default: true
+  onTheGo:
+    type: switch
+    title: 通勤模式
+    default: true
+  autoQuality:
+    type: select
+    title: 自动初始画质
+    default: 1080
+    options:
+      - {value: 1080, label: '1080p'}
+      - {value: 720, label: '720p'}
+      - {value: 480, label: '480p'}
+      - {value: 1440, label: '1440p'}
+      - {value: 2160, label: '2160p'}
+      - {value: 0, label: '关闭'}
+rules:
+  - 'AND,((DOMAIN-SUFFIX,googlevideo.com),(NETWORK,UDP)),REJECT'
+  - 'AND,((DOMAIN,youtubei.googleapis.com),(NETWORK,UDP)),REJECT'
+  - 'DOMAIN,api.interpreter.caiyunai.com,Proxy'
+  - 'DOMAIN,translate.volcengine.com,Proxy'
+http:
+  url-rewrite:
+    - '^https?:\/\/[\w-]+\.googlevideo\.com\/(?!(dclk_video_ads|videoplayback\?)).+&oad - reject-200'
+    - '^https?:\/\/(www|s)\.youtube\.com\/api\/stats\/ads - reject-200'
+    - '^https?:\/\/(www|s)\.youtube\.com\/(pagead|ptracking) - reject-200'
+    - '^https?:\/\/s\.youtube\.com\/api\/stats\/qoe\?adcontext - reject-200'
+    - '(^https?:\/\/[\w-]+\.googlevideo\.com\/(?!dclk_video_ads).+?)&ctier=L(&.+?),ctier,(.+) $1$2$3 302'
+  mitm:
+    - '-redirector*.googlevideo.com'
+    - '*.googlevideo.com'
+    - 'www.youtube.com'
+    - 's.youtube.com'
+    - 'music.youtube.com'
+    - 'youtubei.googleapis.com'
+  script:
+    - match: '^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s|music)\.youtube\.com\/api\/timedtext)(\?(.*))?$'
+      name: youtube.response
+      type: response
+      require-body: true
+      binary-mode: true
+      max-size: 4194304
+      timeout: 60
+      argument: '{"captionLang":${args.captionLang|json},"blockUpload":${args.blockUpload|json},"blockImmersive":${args.blockImmersive|json},"blockShorts":${args.blockShorts|json},"blockAi":${args.blockAi|json},"blockGames":${args.blockGames|json},"blockStore":${args.blockStore|json},"blockVerticalLive":${args.blockVerticalLive|json},"jumpAhead":${args.jumpAhead|json},"onTheGo":${args.onTheGo|json},"lyricLang":${args.lyricLang|json},"autoQuality":${args.autoQuality|json}}'
+    - match: '^https:\/\/[\w-]+\.googlevideo\.com\/initplayback(\?(.*))?$'
+      name: youtube.request
+      type: request
+      require-body: true
+      binary-mode: true
+      max-size: 1048576
+      timeout: 10
+      argument: '{"autoQuality":${args.autoQuality|json}}'
+script-providers:
+  youtube.response:
+    url: https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js
+    interval: 86400
+  youtube.request:
+    url: https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.request.js
+    interval: 86400

@@ -19,7 +19,7 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| captionLang | off | 字幕翻译语言代码，off 关闭字幕翻译与默认字幕（评论翻译不受此参数控制，off 时仍点翻中文） |
+| captionLang | zh-Hans | 字幕翻译语言代码，off 关闭字幕翻译与默认字幕（评论翻译不受此参数控制，off 时仍点翻中文） |
 | blockUpload | true | 屏蔽上传按钮 |
 | blockImmersive | false | 屏蔽沉浸模式入口 |
 | blockShorts | true | 屏蔽 Shorts |
@@ -37,7 +37,7 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 各平台模块在 `modules/` 目录，链接格式：
 `https://raw.githubusercontent.com/dust-robot/sirius-modules/main/modules/<文件>`
 
-- FlClash：`modules/flclash.module`（已真机验证，2027-01-01）
+- FlClash：`modules/flclash.module`（Stash 格式，Concord 原生读取；captionLang/lyricLang/autoQuality 为下拉选择，默认简体中文/1080p，无需手填）
 - Surge：`modules/surge.sgmodule`
 - Shadowrocket：`modules/shadowrocket.module`
 - Loon：`modules/loon.lpx`
@@ -48,15 +48,15 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 
 ## 平台语法状态（重要）
 
-- **FlClash**：已真机验证（Concord 核心，v0.9.8-pre.1+2）。
+- **FlClash**：功能已真机验证（Concord 核心，v0.9.8-pre.1+2，Surge 格式版）。Surge 格式 `#!arguments` 在 Concord 里只有文本/开关两种参数（源码 arguments.rs read_surge），无下拉选择；为让 captionLang 等参数可直接点选，FlClash 版改用 Stash 格式（Concord 原生支持，select 参数渲染为选择器），此格式切换待真机复验。
 - **Surge / Shadowrocket**：按 Surge 官方手册 http-response 脚本格式与 Maasea 上游 sgmodule 写法生成，未在 iOS 真机验证。iOS 版 YouTube 接口与安卓可能不同，`streaming_browse` 是否存在需实测。
 - **Loon**：按 Loon 官方插件文档与社区插件写法生成；`argument=[{name}]` 传参形式未真机验证。脚本对无法解析的参数回退 captionLang=zh-Hans，中文功能不依赖传参成功；开关类参数可能不生效。Loon 脚本行无 max-size 参数，大响应无体积上限保护（靠脚本零拷贝处理）。
 - **Quantumult X**：按社区 rewrite/filter 写法生成；QX 无模块参数，脚本默认 captionLang=zh-Hans（中文开），blockUpload/blockImmersive/blockShorts 用上游默认（true/true/false）。含翻译域名 filter 规则（策略名 `proxy`，自定义策略组需改名）与 ctier 302 重写；QUIC/UDP 阻断无 QX 等价写法未包含；二进制响应体支持未验证，protobuf 改写可能不生效。QX 无 max-size 等价参数，大响应无体积上限保护。
-- **Stash**：按 Stash 官方 override 文档生成；含 Clash 式 rules（QUIC 阻断 + 翻译域名，策略名 `Proxy` 须在配置中存在）与 http url-rewrite（含 ctier 302）；captionLang 写死 zh-Hans（改 argument 可关；关后评论翻译仍工作）。Stash 脚本无 max-size 参数，大响应无体积上限保护。未真机验证。
+- **Stash**：按 Stash 官方 override 文档生成；含 Clash 式 rules（QUIC 阻断 + 翻译域名，策略名 `Proxy` 须在配置中存在）与 http url-rewrite（含 ctier 302）；captionLang/lyricLang/autoQuality 为 select 选择器（默认简体中文/1080p），其余为 switch。脚本带 max-size 上限。未真机验证。
 
 ## 已知限制
 
-- FlClash/Surge/Shadowrocket 脚本 `max-size=4194304`（4MiB）：响应超过上限时脚本不运行、广告可能回归；这是与 Concord BodyPool 内存预算的权衡（`max-size=-1` 会占满预算导致翻译请求失败，真机实证）。Loon/Quantumult X/Stash 无 max-size 参数，大响应无此上限保护，脚本靠零拷贝处理控制内存。
+- FlClash/Surge/Shadowrocket 脚本 `max-size=4194304`（4MiB）：响应超过上限时脚本不运行、广告可能回归；这是与 Concord BodyPool 内存预算的权衡（`max-size=-1` 会占满预算导致翻译请求失败，真机实证）。Loon/Quantumult X 无 max-size 参数，大响应无此上限保护，脚本靠零拷贝处理控制内存。
 - 翻译接口为免费公共接口（火山无 key 接口、彩云 demo token），可能限流或失效；三级回退（火山→彩云→Google gtx）全失败时显示原文。
 - 评论注入按钮的 token 结构、字幕 renderer 字段均为 YouTube 内部结构，App 更新后可能失效；失效时 fail-open 显示原文，不影响播放。
 - 韩文无官方按钮评论注入已真机验证（2027-01-01，按钮出现且点翻出中文）；俄文等其他语言同理注入，未逐一真机验证。

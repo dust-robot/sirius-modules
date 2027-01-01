@@ -37,7 +37,7 @@ def surge_like() -> str:
     lines = [
         "#!name=Sirius YouTube Premium",
         "#!desc=Youtube Ad Full blocker with PIP player",
-        "#!arguments=captionLang:off, blockUpload:true, blockImmersive:false, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, onTheGo:true, lyricLang:zh-Hans, autoQuality:1080",
+        "#!arguments=captionLang:zh-Hans, blockUpload:true, blockImmersive:false, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, onTheGo:true, lyricLang:zh-Hans, autoQuality:1080",
         "",
         "[Rule]", *RULES, "",
         "[Url Rewrite]", *REWRITES, "",
@@ -59,7 +59,7 @@ def loon() -> str:
         "#!desc=Youtube Ad Full blocker with PIP player",
         "",
         "[Argument]",
-        "captionLang = input,off,tag=字幕翻译语言",
+        "captionLang = select,zh-Hans,zh-Hant,en,ja,ko,off,tag=字幕翻译语言",
         "blockUpload = switch,true,tag=屏蔽上传按钮",
         "blockImmersive = switch,false,tag=屏蔽沉浸模式入口",
         "blockShorts = switch,true,tag=屏蔽Shorts",
@@ -69,8 +69,8 @@ def loon() -> str:
         "blockVerticalLive = switch,true,tag=隐藏竖屏直播",
         "jumpAhead = switch,true,tag=精彩跳转",
         "onTheGo = switch,true,tag=通勤模式",
-        "lyricLang = input,zh-Hans,tag=歌词翻译语言",
-        "autoQuality = input,1080,tag=自动初始画质",
+        "lyricLang = select,zh-Hans,zh-Hant,en,ja,ko,off,tag=歌词翻译语言",
+        "autoQuality = select,1080,720,480,1440,2160,0,type=number,tag=自动初始画质(0关闭)",
         "",
         "[Rule]", *RULES, "",
         "[Rewrite]", *REWRITES, "",
@@ -116,14 +116,63 @@ def quantumultx() -> str:
     ]
     return "\n".join(lines)
 
+def _stash_arguments() -> list:
+    # Stash/FlClash(Concord) select+switch argument definitions.
+    # Surge-format #!arguments has no select kind in Concord
+    # (arguments.rs read_surge: text/switch only), so the FlClash
+    # variant uses this Stash shape, which Concord reads natively
+    # (stash/mod.rs read_arguments) and FlClash renders as pickers.
+    lang = [("zh-Hans", "简体中文"), ("zh-Hant", "繁體中文"),
+            ("en", "英语"), ("ja", "日语"), ("ko", "韩语"),
+            ("off", "关闭")]
+    lines = ["arguments-version: 1", "arguments:"]
+    for name, title in [("captionLang", "字幕翻译语言"),
+                        ("lyricLang", "歌词翻译语言")]:
+        lines += [f"  {name}:", "    type: select",
+                  f"    title: {title}", "    default: zh-Hans",
+                  "    options:"]
+        lines += [f"      - {{value: {v}, label: {l}}}" for v, l in lang]
+    for name, title, default in [
+            ("blockUpload", "屏蔽上传按钮", "true"),
+            ("blockImmersive", "屏蔽沉浸模式入口", "false"),
+            ("blockShorts", "屏蔽Shorts", "true"),
+            ("blockAi", "隐藏AI助手", "true"),
+            ("blockGames", "隐藏游戏", "true"),
+            ("blockStore", "隐藏商店", "true"),
+            ("blockVerticalLive", "隐藏竖屏直播", "true"),
+            ("jumpAhead", "精彩跳转", "true"),
+            ("onTheGo", "通勤模式", "true")]:
+        lines += [f"  {name}:", "    type: switch",
+                  f"    title: {title}", f"    default: {default}"]
+    lines += ["  autoQuality:", "    type: select",
+              "    title: 自动初始画质", "    default: 1080",
+              "    options:"]
+    lines += [f"      - {{value: {v}, label: '{l}'}}" for v, l in
+              [(1080, "1080p"), (720, "720p"), (480, "480p"),
+               (1440, "1440p"), (2160, "2160p"), (0, "关闭")]]
+    return lines
+
 def stash() -> str:
-    # Stash override (Clash-like rules + http url-rewrite per stash.wiki).
-    # Policy name "Proxy" must exist in the user's profile; rename if not.
-    # captionLang baked to zh-Hans (edit argument to change/disable).
-    # Unverified on device.
+    # Stash override; also the FlClash variant (Concord reads Stash
+    # modules natively, and only Loon/Stash argument kinds include
+    # select, so FlClash gets pickers instead of free text).
+    # Policy name "Proxy" must exist in the user's profile.
+    arg = ('{\"captionLang\":${args.captionLang|json},'
+           '\"blockUpload\":${args.blockUpload|json},'
+           '\"blockImmersive\":${args.blockImmersive|json},'
+           '\"blockShorts\":${args.blockShorts|json},'
+           '\"blockAi\":${args.blockAi|json},'
+           '\"blockGames\":${args.blockGames|json},'
+           '\"blockStore\":${args.blockStore|json},'
+           '\"blockVerticalLive\":${args.blockVerticalLive|json},'
+           '\"jumpAhead\":${args.jumpAhead|json},'
+           '\"onTheGo\":${args.onTheGo|json},'
+           '\"lyricLang\":${args.lyricLang|json},'
+           '\"autoQuality\":${args.autoQuality|json}}')
     lines = [
         "name: 'Sirius YouTube Premium'",
         "desc: 'Youtube Ad Full blocker with PIP player'",
+        *_stash_arguments(),
         "rules:",
         "  - 'AND,((DOMAIN-SUFFIX,googlevideo.com),(NETWORK,UDP)),REJECT'",
         "  - 'AND,((DOMAIN,youtubei.googleapis.com),(NETWORK,UDP)),REJECT'",
@@ -132,12 +181,13 @@ def stash() -> str:
         "http:",
         "  url-rewrite:",
         *[f"    - '{r.replace(' _ reject-200', ' - reject-200')}'" for r in REWRITES[:4]],
-        f"    - '{REWRITES[4]}'",  # already "pattern replacement 302"
+        f"    - '{REWRITES[4]}'",
         "  mitm:",
         "    - '-redirector*.googlevideo.com'",
         "    - '*.googlevideo.com'",
         "    - 'www.youtube.com'",
         "    - 's.youtube.com'",
+        "    - 'music.youtube.com'",
         "    - 'youtubei.googleapis.com'",
         "  script:",
         f"    - match: '{PATTERN}'",
@@ -145,15 +195,17 @@ def stash() -> str:
         "      type: response",
         "      require-body: true",
         "      binary-mode: true",
+        "      max-size: 4194304",
         "      timeout: 60",
-        "      argument: '{\"captionLang\":\"zh-Hans\",\"blockUpload\":true,\"blockImmersive\":false,\"blockShorts\":true,\"blockAi\":true,\"blockGames\":true,\"blockStore\":true,\"blockVerticalLive\":true,\"jumpAhead\":true,\"onTheGo\":true,\"lyricLang\":\"zh-Hans\",\"autoQuality\":1080}'",
+        f"      argument: '{arg}'",
         f"    - match: '{REQUEST_PATTERN}'",
         "      name: youtube.request",
         "      type: request",
         "      require-body: true",
         "      binary-mode: true",
+        "      max-size: 1048576",
         "      timeout: 10",
-        "      argument: '{\"autoQuality\":1080}'",
+        "      argument: '{\"autoQuality\":${args.autoQuality|json}}'",
         "script-providers:",
         "  youtube.response:",
         f"    url: {SCRIPT_URL}",
@@ -168,7 +220,7 @@ def stash() -> str:
 FILES = {
     "surge.sgmodule": surge_like,
     "shadowrocket.module": surge_like,
-    "flclash.module": surge_like,
+    "flclash.module": stash,
     "loon.lpx": loon,
     "quantumultx.conf": quantumultx,
     "stash.stoverride": stash,

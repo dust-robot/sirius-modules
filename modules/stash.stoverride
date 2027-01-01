@@ -1,5 +1,76 @@
 name: 'Sirius YouTube Premium'
 desc: 'Youtube Ad Full blocker with PIP player'
+arguments-version: 1
+arguments:
+  captionLang:
+    type: select
+    title: 字幕翻译语言
+    default: zh-Hans
+    options:
+      - {value: zh-Hans, label: 简体中文}
+      - {value: zh-Hant, label: 繁體中文}
+      - {value: en, label: 英语}
+      - {value: ja, label: 日语}
+      - {value: ko, label: 韩语}
+      - {value: off, label: 关闭}
+  lyricLang:
+    type: select
+    title: 歌词翻译语言
+    default: zh-Hans
+    options:
+      - {value: zh-Hans, label: 简体中文}
+      - {value: zh-Hant, label: 繁體中文}
+      - {value: en, label: 英语}
+      - {value: ja, label: 日语}
+      - {value: ko, label: 韩语}
+      - {value: off, label: 关闭}
+  blockUpload:
+    type: switch
+    title: 屏蔽上传按钮
+    default: true
+  blockImmersive:
+    type: switch
+    title: 屏蔽沉浸模式入口
+    default: false
+  blockShorts:
+    type: switch
+    title: 屏蔽Shorts
+    default: true
+  blockAi:
+    type: switch
+    title: 隐藏AI助手
+    default: true
+  blockGames:
+    type: switch
+    title: 隐藏游戏
+    default: true
+  blockStore:
+    type: switch
+    title: 隐藏商店
+    default: true
+  blockVerticalLive:
+    type: switch
+    title: 隐藏竖屏直播
+    default: true
+  jumpAhead:
+    type: switch
+    title: 精彩跳转
+    default: true
+  onTheGo:
+    type: switch
+    title: 通勤模式
+    default: true
+  autoQuality:
+    type: select
+    title: 自动初始画质
+    default: 1080
+    options:
+      - {value: 1080, label: '1080p'}
+      - {value: 720, label: '720p'}
+      - {value: 480, label: '480p'}
+      - {value: 1440, label: '1440p'}
+      - {value: 2160, label: '2160p'}
+      - {value: 0, label: '关闭'}
 rules:
   - 'AND,((DOMAIN-SUFFIX,googlevideo.com),(NETWORK,UDP)),REJECT'
   - 'AND,((DOMAIN,youtubei.googleapis.com),(NETWORK,UDP)),REJECT'
@@ -17,6 +88,7 @@ http:
     - '*.googlevideo.com'
     - 'www.youtube.com'
     - 's.youtube.com'
+    - 'music.youtube.com'
     - 'youtubei.googleapis.com'
   script:
     - match: '^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s|music)\.youtube\.com\/api\/timedtext)(\?(.*))?$'
@@ -24,15 +96,17 @@ http:
       type: response
       require-body: true
       binary-mode: true
+      max-size: 4194304
       timeout: 60
-      argument: '{"captionLang":"zh-Hans","blockUpload":true,"blockImmersive":false,"blockShorts":true,"blockAi":true,"blockGames":true,"blockStore":true,"blockVerticalLive":true,"jumpAhead":true,"onTheGo":true,"lyricLang":"zh-Hans","autoQuality":1080}'
+      argument: '{"captionLang":${args.captionLang|json},"blockUpload":${args.blockUpload|json},"blockImmersive":${args.blockImmersive|json},"blockShorts":${args.blockShorts|json},"blockAi":${args.blockAi|json},"blockGames":${args.blockGames|json},"blockStore":${args.blockStore|json},"blockVerticalLive":${args.blockVerticalLive|json},"jumpAhead":${args.jumpAhead|json},"onTheGo":${args.onTheGo|json},"lyricLang":${args.lyricLang|json},"autoQuality":${args.autoQuality|json}}'
     - match: '^https:\/\/[\w-]+\.googlevideo\.com\/initplayback(\?(.*))?$'
       name: youtube.request
       type: request
       require-body: true
       binary-mode: true
+      max-size: 1048576
       timeout: 10
-      argument: '{"autoQuality":1080}'
+      argument: '{"autoQuality":${args.autoQuality|json}}'
 script-providers:
   youtube.response:
     url: https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js

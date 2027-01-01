@@ -1,6 +1,6 @@
 #!name=Sirius YouTube Premium
 #!desc=Youtube Ad Full blocker with PIP player
-#!arguments=captionLang:off, blockUpload:true, blockImmersive:false, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, onTheGo:true, lyricLang:zh-Hans, autoQuality:1080
+#!arguments=captionLang:zh-Hans, blockUpload:true, blockImmersive:false, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, onTheGo:true, lyricLang:zh-Hans, autoQuality:1080
 
 [Rule]
 AND,((DOMAIN-SUFFIX,googlevideo.com), (PROTOCOL,UDP)),REJECT
