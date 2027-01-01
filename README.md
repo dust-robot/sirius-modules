@@ -22,10 +22,10 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 
 ## 安装
 
-> 发布前先把 `tools/generate.py` 里的 `dust-robot`/`mn` 改成你的 GitHub 用户名和仓库名，重新运行生成，再推送。模块里的脚本地址目前是占位符。
+> 发布前先把 `tools/generate.py` 里的 `dust-robot`/`sirius-modules` 改成你的 GitHub 用户名和仓库名，重新运行生成，再推送。模块里的脚本地址目前是占位符。
 
 各平台模块在 `modules/` 目录，链接格式：
-`https://raw.githubusercontent.com/dust-robot/mn/main/modules/<文件>`
+`https://raw.githubusercontent.com/dust-robot/sirius-modules/main/modules/<文件>`
 
 - FlClash：`modules/flclash.module`（已真机验证，2027-01-01）
 - Surge：`modules/surge.sgmodule`

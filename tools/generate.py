@@ -7,7 +7,7 @@ Edit OWNER/REPO below after creating the GitHub repo, then re-run:
 from pathlib import Path
 
 OWNER = 'dust-robot'
-REPO = 'mn'
+REPO = 'sirius-modules'
 SCRIPT_URL = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/script/youtube.response.js"
 PATTERN = r"^https:\/\/youtubei\.googleapis\.com\/(youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch))(\?(.*))?$"
 HOSTS = "-redirector*.googlevideo.com,*.googlevideo.com,www.youtube.com,s.youtube.com,youtubei.googleapis.com"

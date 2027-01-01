@@ -17,5 +17,5 @@ http:
       argument: '{"captionLang":"off","blockUpload":true,"blockImmersive":false,"blockShorts":true}'
 script-providers:
   youtube.response:
-    url: https://raw.githubusercontent.com/dust-robot/mn/main/script/youtube.response.js
+    url: https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js
     interval: 86400
