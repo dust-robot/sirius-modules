@@ -613,7 +613,9 @@
   }
 
   // --- Inject translate button for comments lacking official one ---
-  // English comments get no button (official target is en). Verified live
+  // English comments get no button (official target is en); Chinese
+  // comments DO get the official button, which we strip instead (below).
+  // Verified live
   // capture 2027-01-01: comment 777/1/1/3/40, body 40/2/3/1, id 40/2/1,
   // marker 40/7 varint=1, button 40/9={1:action,2:label}; action =
   // {169495254:{2:<tracking, identical across comments>,
@@ -645,7 +647,7 @@
       if (fields[i].num === num && fields[i].wire === 2) return fields[i].payload;
     return null;
   }
-  function __needsButton(text) {
+  function __isChinese(text) {
     var han = 0, kana = 0, other = 0;
     for (var i = 0; i < text.length; i++) {
       var c = text.charCodeAt(i);
@@ -654,10 +656,20 @@
       else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
                (c >= 0x0400 && c <= 0x04ff) || (c >= 0xac00 && c <= 0xd7af)) other++;
     }
-    if (!han && !kana && !other) return false;
-    // Already Chinese: Han-dominant with no kana.
-    if (han && !kana && han / (han + other) >= 0.5) return false;
-    return true;
+    // Already Chinese: Han-dominant with no kana (latin brand/model
+    // words like "4k HDR" do not outweigh the Han text).
+    return han > 0 && !kana && han / (han + other) >= 0.5;
+  }
+  function __needsButton(text) {
+    var letters = 0;
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charCodeAt(i);
+      if ((c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3040 && c <= 0x30ff) ||
+          (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+          (c >= 0x0400 && c <= 0x04ff) || (c >= 0xac00 && c <= 0xd7af)) letters++;
+    }
+    if (!letters) return false;
+    return !__isChinese(text);
   }
   function __injectButtons(bytes) {
     try {
@@ -742,7 +754,6 @@
           }
         } catch (e) {}
       }
-      if (!tracking || !session) return bytes;
       var changedTop = false;
       branches.forEach(function (br) {
         var changedItems = false;
@@ -750,7 +761,6 @@
           var cFields = cm.cFields;
           var has7 = cFields.some(function (f) { return f.num === 7; });
           var has9 = cFields.some(function (f) { return f.num === 9; });
-          if (has7 || has9) return;
           var props = __getFld(cFields, 2); if (!props) return;
           var propFields = parse(props); if (!propFields) return;
           var id = __getFld(propFields, 1);
@@ -759,7 +769,25 @@
           var wrapFields = parse(wrapper); if (!wrapFields) return;
           var body = __getFld(wrapFields, 1); if (!body) return;
           var text = dec.decode(body);
-          if (!text.trim() || !__needsButton(text)) return;
+          if (!text.trim()) return;
+          // Official button also appears on Chinese comments (target en);
+          // relabeling it "翻译成中文" is wrong there. Drop marker+button
+          // so Chinese comments show no translate button at all.
+          if (__isChinese(text)) {
+            if (!has7 && !has9) return;
+            cm.cFields = cFields = cFields.filter(function (f) {
+              return f.num !== 7 && f.num !== 9;
+            });
+            cm.itemFields.forEach(function (f) {
+              if (f.num === 40 && f.wire === 2) f.payload = encode(cFields);
+            });
+            cm.item.payload = encode(cm.itemFields);
+            changedItems = true;
+            return;
+          }
+          if (has7 || has9) return;
+          if (!tracking || !session) return;
+          if (!__needsButton(text)) return;
           var idStr = dec.decode(id);
           var f31 = encode([
             __fld(2, id),
