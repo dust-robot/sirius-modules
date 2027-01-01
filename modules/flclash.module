@@ -1,6 +1,6 @@
 #!name=Sirius YouTube Premium
 #!desc=Youtube Ad Full blocker with PIP player
-#!arguments=captionLang:off, blockUpload:true, blockImmersive:false, blockShorts:true
+#!arguments=captionLang:off, blockUpload:true, blockImmersive:false, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, onTheGo:true, lyricLang:zh-Hans, autoQuality:1080
 
 [Rule]
 AND,((DOMAIN-SUFFIX,googlevideo.com), (PROTOCOL,UDP)),REJECT
@@ -16,7 +16,8 @@ DOMAIN,translate.volcengine.com,Proxy
 (^https?:\/\/[\w-]+\.googlevideo\.com\/(?!dclk_video_ads).+?)&ctier=L(&.+?),ctier,(.+) $1$2$3 302
 
 [Script]
-youtube.response = type=http-response,pattern=^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s)\.youtube\.com\/api\/timedtext)(\?(.*))?$,requires-body=1,max-size=4194304,binary-body-mode=1,timeout=60,script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js,argument="{"captionLang":"{{{captionLang}}}","blockUpload":{{{blockUpload}}},"blockImmersive":{{{blockImmersive}}},"blockShorts":{{{blockShorts}}}}"
+youtube.response = type=http-response,pattern=^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s|music)\.youtube\.com\/api\/timedtext)(\?(.*))?$,requires-body=1,max-size=4194304,binary-body-mode=1,timeout=60,script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js,argument="{"captionLang":"{{{captionLang}}}","blockUpload":{{{blockUpload}}},"blockImmersive":{{{blockImmersive}}},"blockShorts":{{{blockShorts}}},"blockAi":{{{blockAi}}},"blockGames":{{{blockGames}}},"blockStore":{{{blockStore}}},"blockVerticalLive":{{{blockVerticalLive}}},"jumpAhead":{{{jumpAhead}}},"onTheGo":{{{onTheGo}}},"lyricLang":"{{{lyricLang}}}","autoQuality":{{{autoQuality}}}"
+youtube.request = type=http-request,pattern=^https:\/\/[\w-]+\.googlevideo\.com\/initplayback(\?(.*))?$,requires-body=1,max-size=1048576,binary-body-mode=1,timeout=10,script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.request.js,argument="{"autoQuality":{{{autoQuality}}}"
 
 [MITM]
-hostname = %APPEND% -redirector*.googlevideo.com,*.googlevideo.com,www.youtube.com,s.youtube.com,youtubei.googleapis.com
+hostname = %APPEND% -redirector*.googlevideo.com,*.googlevideo.com,www.youtube.com,s.youtube.com,music.youtube.com,youtubei.googleapis.com

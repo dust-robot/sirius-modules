@@ -6,6 +6,14 @@ captionLang = input,off,tag=字幕翻译语言
 blockUpload = switch,true,tag=屏蔽上传按钮
 blockImmersive = switch,false,tag=屏蔽沉浸模式入口
 blockShorts = switch,true,tag=屏蔽Shorts
+blockAi = switch,true,tag=隐藏AI助手
+blockGames = switch,true,tag=隐藏游戏
+blockStore = switch,true,tag=隐藏商店
+blockVerticalLive = switch,true,tag=隐藏竖屏直播
+jumpAhead = switch,true,tag=精彩跳转
+onTheGo = switch,true,tag=通勤模式
+lyricLang = input,zh-Hans,tag=歌词翻译语言
+autoQuality = input,1080,tag=自动初始画质
 
 [Rule]
 AND,((DOMAIN-SUFFIX,googlevideo.com), (PROTOCOL,UDP)),REJECT
@@ -21,7 +29,9 @@ DOMAIN,translate.volcengine.com,Proxy
 (^https?:\/\/[\w-]+\.googlevideo\.com\/(?!dclk_video_ads).+?)&ctier=L(&.+?),ctier,(.+) $1$2$3 302
 
 [Script]
-http-response ^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s)\.youtube\.com\/api\/timedtext)(\?(.*))?$ script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js, requires-body=true, binary-body-mode=true, timeout=60, tag=youtube.response, argument=[{captionLang},{blockUpload},{blockImmersive},{blockShorts}]
+http-response ^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s|music)\.youtube\.com\/api\/timedtext)(\?(.*))?$ script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js, requires-body=true, binary-body-mode=true, timeout=60, tag=youtube.response, argument=[{captionLang},{blockUpload},{blockImmersive},{blockShorts},{blockAi},{blockGames},{blockStore},{blockVerticalLive},{jumpAhead},{onTheGo},{lyricLang},{autoQuality}]
+
+http-request ^https:\/\/[\w-]+\.googlevideo\.com\/initplayback(\?(.*))?$ script-path=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.request.js, requires-body=true, binary-body-mode=true, timeout=10, tag=youtube.request, argument=[{autoQuality}]
 
 [Mitm]
-hostname = -redirector*.googlevideo.com,*.googlevideo.com,www.youtube.com,s.youtube.com,youtubei.googleapis.com
+hostname = -redirector*.googlevideo.com,*.googlevideo.com,www.youtube.com,s.youtube.com,music.youtube.com,youtubei.googleapis.com

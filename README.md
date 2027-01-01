@@ -9,6 +9,9 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 - Shorts 屏蔽、上传按钮屏蔽（可开关）
 - 字幕翻译（外部翻译接口火山→彩云→Google gtx，不依赖 YouTube tlang，不怕 429；captionLang 设为 zh-Hans 后默认显示中文字幕，可手动切换其他字幕轨；无参数平台默认 zh-Hans）
 - 评论翻译：点「翻译成中文」后自动转成中文（外部翻译接口，标签已修正）；英文、韩文等无官方按钮的评论自动注入同款按钮（中文评论不注入；韩文注入已真机验证，2027-01-01）。评论翻译不受 captionLang 控制，captionLang=off 时仍翻译
+- 隐藏 AI 助手/游戏/商店/竖屏直播、Jump Ahead 精彩跳转解锁、通勤模式 On-the-go（菜单注入，安卓未真机验证，结构不符时自动跳过）
+- YouTube Music 兼顾：music.youtube.com 解密、歌词翻译（火山→彩云→Google gtx 链，双语追加原文+译文）
+- 自动初始画质 autoQuality（默认 1080）：只在初始 initplayback 请求设非粘性偏好，后续分片请求一律不改，**手动选择画质后不会被覆盖、不锁定**；设 off 关闭
 - QUIC 阻断（googlevideo / youtubei 的 UDP 拒绝，逼走 TCP 才能解密）
 - 广告统计/追踪请求拦截
 
@@ -20,6 +23,14 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 | blockUpload | true | 屏蔽上传按钮 |
 | blockImmersive | false | 屏蔽沉浸模式入口 |
 | blockShorts | true | 屏蔽 Shorts |
+| blockAi | true | 隐藏 AI 助手入口/面板/摘要 |
+| blockGames | true | 隐藏游戏卡片 |
+| blockStore | true | 隐藏商店/购物卡片与附件 |
+| blockVerticalLive | true | 隐藏竖屏直播 |
+| jumpAhead | true | 解锁 Jump Ahead 精彩跳转 |
+| onTheGo | true | 通勤模式菜单注入（安卓未验证） |
+| lyricLang | zh-Hans | Music 歌词翻译语言，off 关闭 |
+| autoQuality | 1080 | 自动初始画质高度，off 关闭；只设初始偏好，手动选择可覆盖、不锁定 |
 
 ## 安装
 
@@ -49,18 +60,22 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 - 翻译接口为免费公共接口（火山无 key 接口、彩云 demo token），可能限流或失效；三级回退（火山→彩云→Google gtx）全失败时显示原文。
 - 评论注入按钮的 token 结构、字幕 renderer 字段均为 YouTube 内部结构，App 更新后可能失效；失效时 fail-open 显示原文，不影响播放。
 - 韩文无官方按钮评论注入已真机验证（2027-01-01，按钮出现且点翻出中文）；俄文等其他语言同理注入，未逐一真机验证。
+- 新增屏蔽/跳转/通勤/歌词/自动画质均为 mock 测试通过、安卓真机未验证（字段结构源自 your98k iOS 验证版）；结构不符时 fail-open 不影响播放。自动画质只改初始请求，手动选择始终优先。
 
 ## 结构
 
 - `script/youtube.response.js`：合并脚本（Sirius head + Maasea 上游 + 尾部兜底）
 - `src/head.js`：Sirius 自写部分源码——首页赞助商去除、字幕外部翻译与默认字幕轨、评论点翻/标签修正/无按钮注入、上游更新通知抑制；合并方式见 `src/README.md`
+- `script/youtube.request.js`：请求脚本（自动初始画质，仅 initplayback）
+- `src/request.js`：请求脚本源码
 - `tools/test-done-race.js`：异步翻译与上游同步报错竞态回归测试（`node tools/test-done-race.js`）
+- `tools/test-features.js`：屏蔽/跳转/歌词/自动画质（含手动覆盖）mock 测试
 - `tools/generate.py`：由模板生成各平台模块
 - `modules/`：生成产物
 
 ## 致谢
 
-基于以下项目合并修改：Maasea（YouTube Enhance）、DivineEngine、app2smile、VirgilClyne、ddgksf2013、deezertidal。
+基于以下项目合并修改：Maasea（YouTube Enhance）、your98k/Rule-Hub（YouTube 去广告增强版，隐藏 AI/游戏/商店/竖屏直播、Jump Ahead、通勤模式、歌词结构与自动画质字段借鉴，群友分享）、DivineEngine、app2smile、VirgilClyne、ddgksf2013、deezertidal。
 
 ## 许可
 

@@ -24,6 +24,11 @@ upstream = upstream.replace('captionLang:"off"', 'captionLang:"zh-Hans"')
 for token in ("$argument", "blockShorts", "blockUpload", "blockImmersive",
               "browse", "player", "next", "guide", "get_watch"):
     assert token in upstream, f"upstream missing {token}; review head.js"
+req_out = ROOT / "script/youtube.request.js"
+req_src = (ROOT / "src/request.js").read_text()
+if not req_out.exists() or req_out.read_text() != req_src:
+    req_out.write_text(req_src)
+    print("updated request script", len(req_src))
 combined = head.rstrip() + "\n" + upstream.rstrip() + tail
 out = ROOT / "script/youtube.response.js"
 old = out.read_text() if out.exists() else ""

@@ -19,14 +19,24 @@ http:
     - 's.youtube.com'
     - 'youtubei.googleapis.com'
   script:
-    - match: '^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s)\.youtube\.com\/api\/timedtext)(\?(.*))?$'
+    - match: '^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|comment\/perform_comment_action)|(www|s|music)\.youtube\.com\/api\/timedtext)(\?(.*))?$'
       name: youtube.response
       type: response
       require-body: true
       binary-mode: true
       timeout: 60
-      argument: '{"captionLang":"zh-Hans","blockUpload":true,"blockImmersive":false,"blockShorts":true}'
+      argument: '{"captionLang":"zh-Hans","blockUpload":true,"blockImmersive":false,"blockShorts":true,"blockAi":true,"blockGames":true,"blockStore":true,"blockVerticalLive":true,"jumpAhead":true,"onTheGo":true,"lyricLang":"zh-Hans","autoQuality":1080}'
+    - match: '^https:\/\/[\w-]+\.googlevideo\.com\/initplayback(\?(.*))?$'
+      name: youtube.request
+      type: request
+      require-body: true
+      binary-mode: true
+      timeout: 10
+      argument: '{"autoQuality":1080}'
 script-providers:
   youtube.response:
     url: https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.response.js
+    interval: 86400
+  youtube.request:
+    url: https://raw.githubusercontent.com/dust-robot/sirius-modules/main/script/youtube.request.js
     interval: 86400
