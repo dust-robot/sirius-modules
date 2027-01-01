@@ -1,0 +1,21 @@
+name: 'YouTube Premium 改'
+desc: 'Youtube Ad Full blocker with PIP player'
+http:
+  mitm:
+    - '-redirector*.googlevideo.com'
+    - '*.googlevideo.com'
+    - 'www.youtube.com'
+    - 's.youtube.com'
+    - 'youtubei.googleapis.com'
+  script:
+    - match: '^https:\/\/youtubei\.googleapis\.com\/(youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch))(\?(.*))?$'
+      name: youtube.response
+      type: response
+      require-body: true
+      binary-mode: true
+      timeout: 30
+      argument: '{"captionLang":"off","blockUpload":true,"blockImmersive":false,"blockShorts":true}'
+script-providers:
+  youtube.response:
+    url: https://raw.githubusercontent.com/dust-robot/mn/main/script/youtube.response.js
+    interval: 86400
