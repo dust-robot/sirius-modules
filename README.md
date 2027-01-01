@@ -56,7 +56,7 @@ YouTube 去广告 MITM 模块：视频广告、首页赞助商广告、后台播
 
 ## 已知限制
 
-- FlClash/Surge/Shadowrocket 脚本 `max-size=4194304`（4MiB）：响应超过上限时脚本不运行、广告可能回归；这是与 Concord BodyPool 内存预算的权衡（`max-size=-1` 会占满预算导致翻译请求失败，真机实证）。Loon/Quantumult X 无 max-size 参数，大响应无此上限保护，脚本靠零拷贝处理控制内存。
+- FlClash/Surge/Shadowrocket 脚本 `max-size=8388608`（8MiB）：响应超过上限时脚本不运行、广告可能回归；这是与 Concord BodyPool 内存预算的权衡（`max-size=-1` 会占满预算导致翻译请求失败，真机实证）。Loon/Quantumult X 无 max-size 参数，大响应无此上限保护，脚本靠零拷贝处理控制内存。
 - 翻译接口为免费公共接口（火山无 key 接口、彩云 demo token），可能限流或失效；三级回退（火山→彩云→Google gtx）全失败时显示原文。
 - 评论注入按钮的 token 结构、字幕 renderer 字段均为 YouTube 内部结构，App 更新后可能失效；失效时 fail-open 显示原文，不影响播放。
 - 韩文无官方按钮评论注入已真机验证（2027-01-01，按钮出现且点翻出中文）；俄文等其他语言同理注入，未逐一真机验证。
