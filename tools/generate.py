@@ -22,7 +22,7 @@ RULES = [
     "AND,((DOMAIN-SUFFIX,googlevideo.com), (PROTOCOL,UDP)),REJECT",
     "AND,((DOMAIN,youtubei.googleapis.com), (PROTOCOL,UDP)),REJECT",
 ]
-ARG_JSON = r'argument="{\"captionLang\":\"{{{captionLang}}}\",\"blockUpload\":{{{blockUpload}}},\"blockImmersive\":{{{blockImmersive}}},\"blockShorts\":{{{blockShorts}}}\"'
+ARG_JSON = r'argument="{\"captionLang\":\"{{{captionLang}}}\",\"blockUpload\":{{{blockUpload}}},\"blockImmersive\":{{{blockImmersive}}},\"blockShorts\":{{{blockShorts}}}}\"'
 
 OUT = Path(__file__).resolve().parent.parent / "modules"
 OUT.mkdir(exist_ok=True)
