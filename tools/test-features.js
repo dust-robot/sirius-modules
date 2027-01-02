@@ -331,6 +331,43 @@ const out2g = dec.decode(done2g[0].body);
 check('artist mismatch uses human translation',
   out2g.includes('初めてのルーブルは\n第一次去卢浮宫时'));
 
+// --- Stage 2h: human gaps filled by machine translation ---
+const gapBody = new Uint8Array([
+  ...fld(9, [...str(4, 'jo0ji'), ...str(5, 'I-BULL - iburu'),
+    ...str(7, 'https://www.gstatic.com/youtube/media/ytm/images/' +
+      'ytm-logo-with-text-filled@3x.png')]),
+  ...fld(2, fld(138681066, fld(3, fld(153515154,
+    fld(172660663, fld(1, fld(168777401, fld(5, fld(465160965,
+      fld(4, [
+        ...timedRun('約束は果たされない未だ', 0, 5000),
+        ...timedRun('でも手放さないぜ', 20000, 25000),
+        ...timedRun('今すぐに僕が貴方の手を握って明日を拓く', 40000, 45000),
+      ])))))))))),
+]);
+const gapTlyric = '[00:00.000]约定至今仍未兑现\n' +
+  '[00:40.000]此刻让我握紧你的手 一同开拓明日\n';
+const done2h = run(gapBody,
+  'https://youtubei.googleapis.com/youtubei/v1/get_panel',
+  (o, cb) => cb(null, { status: 200 }, JSON.stringify({
+    translation: '但我绝不会放手', base_resp: { status_code: 0 } })),
+  (o, cb) => {
+    if (o.url.includes('music.163.com/api/search')) {
+      return cb(null, { status: 200 }, JSON.stringify({ result: { songs: [
+        { id: 3422546141, name: 'I-BULL - iburu',
+          artists: [{ name: 'jo0ji' }] }] } }));
+    }
+    if (o.url.includes('music.163.com/api/song/lyric')) {
+      return cb(null, { status: 200 }, JSON.stringify({
+        lrc: { lyric: neteaseLrc }, tlyric: { lyric: gapTlyric } }));
+    }
+    cb(new Error('unexpected ' + o.url), null, null);
+  });
+check('gap fill exactly one $done', done2h.length === 1);
+const out2h = dec.decode(done2h[0].body);
+check('human gap filled by machine',
+  out2h.includes('でも手放さないぜ\n但我绝不会放手') &&
+  out2h.includes('約束は果たされない未だ\n约定至今仍未兑现'));
+
 // --- Stage 3: auto initial quality, manual override preserved ---
 const requestSrc = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'request.js'), 'utf8');

@@ -1458,7 +1458,7 @@
           var hit = __alignHuman(lines, runs, todoIdx,
             c.orig.map(function (x) { return { ms: x[0], text: x[1] }; }),
             c.trans.map(function (x) { return { ms: x[0], text: x[1] }; }));
-          if (hit) return cb(hit);
+          if (hit) return fillGaps(hit);
         }
       }
     } catch (e) {}
@@ -1471,10 +1471,28 @@
             cacheKey);
       } catch (e) {}
     }
+    // Human translations rarely cover every run (vocalizations,
+    // lines the translator skipped). Fill the gaps with machine
+    // translation instead of leaving them untranslated.
+    function fillGaps(out) {
+      var gapIdx = todoIdx.filter(function (idx) {
+        return out[idx] === lines[idx];
+      });
+      if (!gapIdx.length) return cb(out);
+      __translateBatch(gapIdx.map(function (idx) { return lines[idx]; }),
+        '', 'zh-Hans', function (filled) {
+          if (filled && filled.length === gapIdx.length)
+            gapIdx.forEach(function (idx, i) {
+              if (filled[i]) out[idx] = filled[i];
+            });
+          cb(out);
+        });
+    }
     function tryAlign(orig, trans, next) {
       var out = __alignHuman(lines, runs, todoIdx, orig, trans);
-      if (out) { store(orig, trans); return cb(out); }
-      next();
+      if (!out) return next();
+      store(orig, trans);
+      fillGaps(out);
     }
     var query = encodeURIComponent(meta.title + ' ' + meta.artist);
     // 1) NetEase. Artist names often differ across services
