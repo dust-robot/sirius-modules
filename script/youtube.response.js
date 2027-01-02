@@ -379,6 +379,16 @@
     };
   }
   function __translateBatch(lines, src, target, cb) {
+    // Volcengine source_language=auto garbles Japanese into kanji
+    // fragments (2027-01-02 measured: 約束は果たされない未だ ->
+    // 束果未), while explicit ja translates correctly. Detect the
+    // script when the caller has no source language (lyrics/comments).
+    if (!src) {
+      var joined = lines.join('');
+      if (/[\u3040-\u30ff]/.test(joined)) src = 'ja';
+      else if (/[\uac00-\ud7af]/.test(joined)) src = 'ko';
+      else if (/[\u0400-\u04ff]/.test(joined)) src = 'ru';
+    }
     if (target.indexOf('zh') === 0) {
       __volcengine(lines, src, function (out) {
         if (out) return cb(out);

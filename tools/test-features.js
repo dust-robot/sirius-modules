@@ -146,6 +146,9 @@ const done2b = run(panelBody,
   'https://youtubei.googleapis.com/youtubei/v1/get_panel',
   (o, cb) => {
     panelVolcCalls++;
+    // Volcengine auto garbles Japanese; script must detect kana -> ja.
+    check('get_panel lyric source_language ja',
+      JSON.parse(o.body).source_language === 'ja');
     cb(null, { status: 200 }, JSON.stringify({
       translation: '约定至今仍未实现\n但我不会放手',
       base_resp: { status_code: 0 } }));
