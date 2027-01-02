@@ -1134,30 +1134,40 @@
           !args.blockVerticalLive && !args.jumpAhead)
         return bytes;
       if (bytes.length > 8388608) return bytes;
-      var probes = [];
-      if (args.blockGames) probes.push(__markers.game);
-      if (args.blockStore) probes.push(__markers.storeCard, __markers.shoppingEml,
-        __tagBytes(400157044));
-      if (args.blockVerticalLive) probes.push(__markers.liveBadge);
-      if (args.blockAi) probes.push(__markers.aiPanel, __markers.aiSummary);
-      if (args.jumpAhead) probes.push(__tagBytes(512694658));
-      var any = probes.some(function (m) { return __has(bytes, m); });
+      // Probe each marker once on the whole body and thread the
+      // present-set down the walk: on multi-MB get_watch bodies the
+      // walk otherwise rescans every subtree for all 8 markers at
+      // every depth, which is the main script-side startup cost.
+      var present = {
+        game: args.blockGames && __has(bytes, __markers.game),
+        storeCard: args.blockStore && __has(bytes, __markers.storeCard),
+        shoppingEml: args.blockStore && __has(bytes, __markers.shoppingEml),
+        storeTag: args.blockStore && __has(bytes, __tagBytes(400157044)),
+        liveBadge: args.blockVerticalLive &&
+          __has(bytes, __markers.liveBadge),
+        aiPanel: args.blockAi && __has(bytes, __markers.aiPanel),
+        aiSummary: args.blockAi && __has(bytes, __markers.aiSummary),
+        jumpTag: args.jumpAhead && __has(bytes, __tagBytes(512694658))
+      };
+      var any = false;
+      for (var pk in present) if (present[pk]) { any = true; break; }
       if (!any) return bytes;
-      var out = __contentWalk(bytes, 0, args);
+      var out = __contentWalk(bytes, 0, args, present);
       return out || bytes;
     } catch (e) { return bytes; }
   }
-  function __itemBlocked(payload, args) {
-    if (args.blockGames && __has(payload, __markers.game)) return true;
-    if (args.blockStore && (__has(payload, __markers.storeCard) ||
-        ((__has(payload, __markers.shoppingEml) ||
+  function __itemBlocked(payload, args, present) {
+    if (present.game && __has(payload, __markers.game)) return true;
+    if (args.blockStore && ((present.storeCard &&
+          __has(payload, __markers.storeCard)) ||
+        (((present.shoppingEml && __has(payload, __markers.shoppingEml)) ||
           __has(payload, __markers.productsEml)) &&
          __has(payload, __markers.eml)))) return true;
-    if (args.blockVerticalLive && __has(payload, __markers.liveBadge) &&
+    if (present.liveBadge && __has(payload, __markers.liveBadge) &&
         __has(payload, __markers.immersiveLive)) return true;
     return false;
   }
-  function __contentWalk(buf, depth, args) {
+  function __contentWalk(buf, depth, args, present) {
     if (depth > 12) return buf;
     var fields = parse(buf);
     if (!fields) return buf;
@@ -1176,7 +1186,7 @@
       // Item-level drops: only reasonably small subtrees at depth>=2,
       // so a whole section containing one card is never dropped.
       if (depth >= 2 && f.payload.length < 200000 &&
-          __itemBlocked(f.payload, args)) { changed = true; continue; }
+          __itemBlocked(f.payload, args, present)) { changed = true; continue; }
       if (args.blockStore && f.num === 33 && depth >= 2) {
         var att = parse(f.payload);
         if (att && att.some(function (x) { return x.num === 9 && x.wire === 2; })) {
@@ -1212,15 +1222,16 @@
       }
       // Recurse only where a relevant marker/tag actually occurs.
       if (f.payload.length > 8 && depth < 12 &&
-          (__has(f.payload, __markers.game) ||
-           __has(f.payload, __markers.storeCard) ||
-           __has(f.payload, __markers.shoppingEml) ||
-           __has(f.payload, __markers.liveBadge) ||
-           __has(f.payload, __markers.aiPanel) ||
-           __has(f.payload, __markers.aiSummary) ||
-           __has(f.payload, __tagBytes(512694658)) ||
-           __has(f.payload, __tagBytes(400157044)))) {
-        var sub = __contentWalk(f.payload, depth + 1, args);
+          ((present.game && __has(f.payload, __markers.game)) ||
+           (present.storeCard && __has(f.payload, __markers.storeCard)) ||
+           (present.shoppingEml &&
+             __has(f.payload, __markers.shoppingEml)) ||
+           (present.liveBadge && __has(f.payload, __markers.liveBadge)) ||
+           (present.aiPanel && __has(f.payload, __markers.aiPanel)) ||
+           (present.aiSummary && __has(f.payload, __markers.aiSummary)) ||
+           (present.jumpTag && __has(f.payload, __tagBytes(512694658))) ||
+           (present.storeTag && __has(f.payload, __tagBytes(400157044))))) {
+        var sub = __contentWalk(f.payload, depth + 1, args, present);
         if (sub && sub !== f.payload) { f.payload = sub; changed = true; }
       }
       kept.push(f);
