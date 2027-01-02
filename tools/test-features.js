@@ -131,6 +131,39 @@ check('lyric bilingual append', out2.includes('hello world\n你好世界') &&
   out2.includes('second line\n第二行'));
 check('lyric volcengine called once', volcCalls === 1);
 
+// --- Stage 2b: Android Music lyrics via get_panel (no MPLYt) ---
+// Real nesting from 2027-01-02 device capture:
+// 2 > 138681066 > 3 > 153515154 > 172660663 > 1 > 168777401 > 5 > renderer
+const panelRenderer = fld(465160965, fld(4, [
+  ...fld(1, str(1, '約束は果たされない未だ')),
+  ...fld(1, str(1, 'でも手放さないぜ')),
+]));
+const panelBody = new Uint8Array(fld(2, fld(138681066, fld(3,
+  fld(153515154, fld(172660663, fld(1, fld(168777401,
+    fld(5, panelRenderer)))))))));
+let panelVolcCalls = 0;
+const done2b = run(panelBody,
+  'https://youtubei.googleapis.com/youtubei/v1/get_panel',
+  (o, cb) => {
+    panelVolcCalls++;
+    cb(null, { status: 200 }, JSON.stringify({
+      translation: '约定至今仍未实现\n但我不会放手',
+      base_resp: { status_code: 0 } }));
+  });
+check('get_panel lyric exactly one $done', done2b.length === 1);
+const out2b = dec.decode(done2b[0].body);
+check('get_panel lyric bilingual append',
+  out2b.includes('約束は果たされない未だ\n约定至今仍未实现') &&
+  out2b.includes('でも手放さないぜ\n但我不会放手'));
+check('get_panel lyric volcengine called once', panelVolcCalls === 1);
+// Premium upsell panel (no lyrics renderer) passes through untouched.
+const premiumBody = new Uint8Array([
+  ...str(1, 'GetPremiumPanel_rid'), ...fld(2, str(1, 'Music Premium'))]);
+const done2c = run(premiumBody,
+  'https://youtubei.googleapis.com/youtubei/v1/get_panel');
+check('premium panel untouched',
+  done2c.length === 1 && dec.decode(done2c[0].body).includes('Music Premium'));
+
 // --- Stage 3: auto initial quality, manual override preserved ---
 const requestSrc = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'request.js'), 'utf8');

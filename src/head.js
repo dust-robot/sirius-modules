@@ -1207,7 +1207,12 @@
     return changed ? encode(kept) : buf;
   }
 
-  // --- YouTube Music lyrics translation (browse, MPLYt marker) ---
+  // --- YouTube Music lyrics translation ---
+  // iOS/web: browse with MPLYt marker. Android Music (2027-01-02
+  // device capture): get_panel GetPanelTrackLyricsPage, same timed
+  // lyrics renderer nested under 138681066/153515154/172660663/
+  // 168777401; tapping translate there only opens a Premium upsell
+  // panel, so pre-translating the lyrics panel is the whole fix.
   // Renderer fields borrowed from your98k: timed lyrics 465160965
   // {4:content{1:runs{1:text},2:footer}}, description fallback
   // 221496734 {3:description{1:runs{1:text}},10:footer}. Translation
@@ -1340,9 +1345,11 @@
   }
   function __isLyricBrowse(bytes) {
     var lang = __args().lyricLang;
-    return lang && lang !== 'off' &&
-      /\/youtubei\/v1\/browse(\?|$)/.test(__ttUrl) &&
-      __has(bytes, __markers.mplyt) &&
+    if (!lang || lang === 'off') return false;
+    var isBrowse = /\/youtubei\/v1\/browse(\?|$)/.test(__ttUrl) &&
+      __has(bytes, __markers.mplyt);
+    var isPanel = /\/youtubei\/v1\/get_panel(\?|$)/.test(__ttUrl);
+    return (isBrowse || isPanel) &&
       (__has(bytes, __tagBytes(465160965)) ||
        __has(bytes, __tagBytes(221496734)));
   }
