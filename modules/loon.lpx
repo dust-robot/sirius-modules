@@ -1,6 +1,6 @@
 #!name=Sirius YouTube Premium
-#!desc=去广告 · 后台播放 · 中文字幕/歌词/评论翻译 · 隐藏AI/游戏/商店
-#!icon=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/assets/icon.svg
+#!desc=YouTube 增强：去广告、后台播放、画中画，中文字幕/歌词/评论翻译，隐藏 AI·游戏·商店·Shorts
+#!icon=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/assets/icon-yt.svg
 
 [Argument]
 captionLang = select,zh-Hans,zh-Hant,en,ja,ko,off,tag=字幕翻译语言

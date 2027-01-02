@@ -1,7 +1,7 @@
 name: 'Sirius YouTube Premium'
-desc: '去广告 · 后台播放 · 中文字幕/歌词/评论翻译 · 隐藏AI/游戏/商店'
-icon: 'https://raw.githubusercontent.com/dust-robot/sirius-modules/main/assets/icon.svg'
-version: '1.0.2'
+desc: 'YouTube 增强：去广告、后台播放、画中画，中文字幕/歌词/评论翻译，隐藏 AI·游戏·商店·Shorts'
+icon: 'https://raw.githubusercontent.com/dust-robot/sirius-modules/main/assets/icon-yt.svg'
+version: '1.0.3'
 author: 'dust-robot'
 arguments-version: 1
 arguments:
