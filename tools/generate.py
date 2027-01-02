@@ -11,7 +11,8 @@ REPO = 'sirius-modules'
 SCRIPT_URL = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/script/youtube.response.js"
 REQUEST_URL = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/script/youtube.request.js"
 ICON_URL = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/assets/icon.svg"
-VERSION = '1.0.1'
+VERSION = '1.0.2'
+DESC = '去广告 · 后台播放 · 中文字幕/歌词/评论翻译 · 隐藏AI/游戏/商店'
 REQUEST_PATTERN = r"^https:\/\/[\w-]+\.googlevideo\.com\/(initplayback|videoplayback)(\?(.*))?$"
 PATTERN = r"^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|get_panel|comment\/perform_comment_action)|(www|s|music)\.youtube\.com\/api\/timedtext)(\?(.*))?$"
 HOSTS = "-redirector*.googlevideo.com,*.googlevideo.com,www.youtube.com,s.youtube.com,music.youtube.com,youtubei.googleapis.com"
@@ -43,7 +44,7 @@ def surge_like() -> str:
     """Surge .sgmodule / Shadowrocket .module / FlClash .module share this shape."""
     lines = [
         "#!name=Sirius YouTube Premium",
-        "#!desc=Youtube Ad Full blocker with PIP player",
+        f"#!desc={DESC}",
         f"#!icon={ICON_URL}",
         "#!arguments=captionLang:zh-Hans, blockUpload:true, blockImmersive:true, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, lyricLang:zh-Hans, autoQuality:1080",
         "",
@@ -64,7 +65,7 @@ def loon() -> str:
     # NOTE: argument passing form unverified on device; see README.
     lines = [
         "#!name=Sirius YouTube Premium",
-        "#!desc=Youtube Ad Full blocker with PIP player",
+        f"#!desc={DESC}",
         f"#!icon={ICON_URL}",
         "",
         "[Argument]",
@@ -180,7 +181,7 @@ def stash() -> str:
            '\"autoQuality\":${args.autoQuality|json}}')
     lines = [
         "name: 'Sirius YouTube Premium'",
-        "desc: 'Youtube Ad Full blocker with PIP player'",
+        f"desc: '{DESC}'",
         f"icon: '{ICON_URL}'",
         f"version: '{VERSION}'",
         "author: 'dust-robot'",

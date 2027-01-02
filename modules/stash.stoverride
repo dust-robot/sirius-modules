@@ -1,7 +1,7 @@
 name: 'Sirius YouTube Premium'
-desc: 'Youtube Ad Full blocker with PIP player'
+desc: '去广告 · 后台播放 · 中文字幕/歌词/评论翻译 · 隐藏AI/游戏/商店'
 icon: 'https://raw.githubusercontent.com/dust-robot/sirius-modules/main/assets/icon.svg'
-version: '1.0.1'
+version: '1.0.2'
 author: 'dust-robot'
 arguments-version: 1
 arguments:
