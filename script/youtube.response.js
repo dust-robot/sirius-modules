@@ -1412,30 +1412,55 @@
     if (todoIdx.length && overlap / todoIdx.length < 0.3) return null;
     var translated = lines.slice(), matched = 0;
     var used = {};
+    // Align by original-lyrics text, not by nearest translation
+    // timestamp: panel runs often combine two LRC lines (or split
+    // one), and nearest-timestamp matching pulls the previous line's
+    // translation into the run (Again/YUI 2027-01-02: 仿佛全身都在
+    // 燃烧 belonged to the previous run). Translation lines share
+    // timestamps with the original LRC, so: find the orig lines this
+    // run's text covers, then take trans lines from the first such
+    // orig timestamp up to the next orig line's timestamp. That also
+    // collects QQ's split translation lines for a single orig line.
     todoIdx.forEach(function (idx) {
       var start = runs[idx].start;
       if (start == null) return;
-      var best = -1, bestDiff = 2501;
-      transLrc.forEach(function (l, i) {
-        var diff = Math.abs(l.ms - start);
-        if (diff < bestDiff) { bestDiff = diff; best = i; }
-      });
-      if (best < 0 || used[best]) return;
-      used[best] = true;
-      // QQ splits some lines: merge following trans lines that fall
-      // before the next run starts.
-      var text = transLrc[best].text;
+      var n = __normText(lines[idx]);
       var nextStart = null;
       for (var j = idx + 1; j < runs.length; j++)
         if (runs[j].start != null) { nextStart = runs[j].start; break; }
-      for (var k = best + 1; k < transLrc.length; k++) {
-        if (nextStart != null && transLrc[k].ms >= nextStart - 300) break;
-        if (transLrc[k].ms - start > 6000) break;
-        if (used[k]) break;
-        used[k] = true;
-        text += ' ' + transLrc[k].text;
+      var origIdx = [];
+      origLrc.forEach(function (l, i) {
+        var on = __normText(l.text);
+        if (!on || !n) return;
+        if (on.indexOf(n) < 0 && n.indexOf(on) < 0) return;
+        if (l.ms < start - 4000) return;
+        if (nextStart != null && l.ms > nextStart + 2000) return;
+        origIdx.push(i);
+      });
+      var parts = [];
+      if (origIdx.length) {
+        var fromMs = origLrc[origIdx[0]].ms - 300;
+        var lastIdx = origIdx[origIdx.length - 1];
+        var untilMs = lastIdx + 1 < origLrc.length
+          ? origLrc[lastIdx + 1].ms - 300 : Infinity;
+        transLrc.forEach(function (l, i) {
+          if (used[i] || l.ms < fromMs || l.ms >= untilMs) return;
+          used[i] = true;
+          parts.push(l.text);
+        });
       }
-      translated[idx] = text;
+      if (!parts.length) {
+        // No orig-text match: single nearest translation line.
+        var best = -1, bestDiff = 2501;
+        transLrc.forEach(function (l, i) {
+          var diff = Math.abs(l.ms - start);
+          if (!used[i] && diff < bestDiff) { bestDiff = diff; best = i; }
+        });
+        if (best < 0) return;
+        used[best] = true;
+        parts.push(transLrc[best].text);
+      }
+      translated[idx] = parts.join(' ');
       matched++;
     });
     // Coverage floor is 0.4, not higher: songs with many vocalization

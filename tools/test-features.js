@@ -368,6 +368,49 @@ check('human gap filled by machine',
   out2h.includes('でも手放さないぜ\n但我绝不会放手') &&
   out2h.includes('約束は果たされない未だ\n约定至今仍未兑现'));
 
+// --- Stage 2i: no misalignment when panel run combines LRC lines ---
+// Panel run ホントは期待してんの現実ってやつ？ covers two orig LRC
+// lines; previous line's translation must not leak into it.
+const againBody = new Uint8Array([
+  ...fld(9, [...str(4, 'YUI'), ...str(5, 'Again'),
+    ...str(7, 'https://www.gstatic.com/youtube/media/ytm/images/' +
+      'ytm-logo-with-text-filled@3x.png')]),
+  ...fld(2, fld(138681066, fld(3, fld(153515154,
+    fld(172660663, fld(1, fld(168777401, fld(5, fld(465160965,
+      fld(4, [
+        ...timedRun('身体ん中燃えているんだ', 128440, 130160),
+        ...timedRun('ホントは 期待してんの 現実ってやつ？', 130160, 133450),
+        ...timedRun('叶えるために 生きてるんだって', 133450, 137000),
+      ])))))))))),
+]);
+const done2i = run(againBody,
+  'https://youtubei.googleapis.com/youtubei/v1/get_panel',
+  (o, cb) => cb(new Error('no machine'), null, null),
+  (o, cb) => {
+    if (o.url.includes('music.163.com/api/search')) {
+      return cb(null, { status: 200 }, JSON.stringify({ result: { songs: [
+        { id: 668479, name: 'again', artists: [{ name: 'YUI' }] }] } }));
+    }
+    if (o.url.includes('music.163.com/api/song/lyric')) {
+      return cb(null, { status: 200 }, JSON.stringify({
+        lrc: { lyric: '[02:08.440]身体ん中燃えているんだ\n' +
+          '[02:10.160]ホントは 期待してんの\n' +
+          '[02:11.810]現実ってやつ？\n' +
+          '[02:13.450]叶えるために 生きてるんだって\n' },
+        tlyric: { lyric: '[02:08.440]仿佛全身都在燃烧\n' +
+          '[02:10.160]莫非我其实一直在期待\n' +
+          '[02:11.810]…期待着那所谓的现实？\n' +
+          '[02:13.450]存活于世，我即是为追逐梦想\n' } }));
+    }
+    cb(new Error('unexpected ' + o.url), null, null);
+  });
+check('misalignment exactly one $done', done2i.length === 1);
+const out2i = dec.decode(done2i[0].body);
+check('combined run gets only its own translation',
+  out2i.includes('ホントは 期待してんの 現実ってやつ？\n' +
+    '莫非我其实一直在期待 …期待着那所谓的现实？') &&
+  out2i.includes('身体ん中燃えているんだ\n仿佛全身都在燃烧'));
+
 // --- Stage 3: auto initial quality, manual override preserved ---
 const requestSrc = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'request.js'), 'utf8');
