@@ -1473,46 +1473,65 @@
       next();
     }
     var query = encodeURIComponent(meta.title + ' ' + meta.artist);
-    // 1) NetEase
-    __httpGet('https://music.163.com/api/search/get?s=' + query +
-      '&type=1&limit=5',
-      { Referer: 'https://music.163.com', 'User-Agent': 'Mozilla/5.0' },
-      function (data) {
-        var song = null;
-        try {
-          var songs = JSON.parse(data).result.songs || [];
-          var nt = __normText(meta.title), na = __normText(meta.artist);
-          var bestScore = -1;
-          songs.forEach(function (s) {
-            var score = 0;
-            var name = __normText(s.name);
-            if (name === nt) score += 4;
-            else if (name.indexOf(nt) >= 0 || nt.indexOf(name) >= 0)
-              score += 2;
-            (s.artists || []).forEach(function (a) {
-              var an = __normText(a.name);
-              if (an && (an === na || an.indexOf(na) >= 0 ||
-                  na.indexOf(an) >= 0)) score += 3;
+    // 1) NetEase. Artist names often differ across services
+    // (YouTube Music "Hikaru Utada" vs NetEase "宇多田ヒカル"), so an
+    // exact title alone is enough to try a candidate: __alignHuman's
+    // original-lyrics overlap guard rejects wrong songs. Candidates
+    // are tried in score order until one aligns.
+    function neteaseSearch(q, done) {
+      __httpGet('https://music.163.com/api/search/get?s=' + q +
+        '&type=1&limit=5',
+        { Referer: 'https://music.163.com', 'User-Agent': 'Mozilla/5.0' },
+        function (data) {
+          var cands = [];
+          try {
+            var songs = JSON.parse(data).result.songs || [];
+            var nt = __normText(meta.title), na = __normText(meta.artist);
+            songs.forEach(function (s) {
+              var score = 0;
+              var name = __normText(s.name);
+              if (name === nt) score += 4;
+              else if (name.indexOf(nt) >= 0 || nt.indexOf(name) >= 0)
+                score += 2;
+              (s.artists || []).forEach(function (a) {
+                var an = __normText(a.name);
+                if (an && (an === na || an.indexOf(na) >= 0 ||
+                    na.indexOf(an) >= 0)) score += 3;
+              });
+              if (score >= 4) cands.push({ s: s, score: score });
             });
-            if (score > bestScore) { bestScore = score; song = s; }
-          });
-          if (bestScore < 5) song = null;
-        } catch (e) {}
-        if (!song) return qq();
-        __httpGet('https://music.163.com/api/song/lyric?id=' + song.id +
-          '&lv=-1&kv=-1&tv=-1',
-          { Referer: 'https://music.163.com',
-            'User-Agent': 'Mozilla/5.0' },
-          function (data2) {
-            try {
-              var d = JSON.parse(data2);
-              var orig = __parseLrc(d.lrc && d.lrc.lyric);
-              var trans = __parseLrc(d.tlyric && d.tlyric.lyric);
-              if (trans.length) return tryAlign(orig, trans, qq);
-            } catch (e) {}
-            qq();
-          }, 6);
-      }, 6);
+            cands.sort(function (a, b) { return b.score - a.score; });
+          } catch (e) {}
+          done(cands.map(function (c) { return c.s; }));
+        }, 6);
+    }
+    function neteaseTry(cands, i) {
+      if (i >= cands.length) return qq();
+      __httpGet('https://music.163.com/api/song/lyric?id=' +
+        cands[i].id + '&lv=-1&kv=-1&tv=-1',
+        { Referer: 'https://music.163.com',
+          'User-Agent': 'Mozilla/5.0' },
+        function (data2) {
+          try {
+            var d = JSON.parse(data2);
+            var orig = __parseLrc(d.lrc && d.lrc.lyric);
+            var trans = __parseLrc(d.tlyric && d.tlyric.lyric);
+            if (trans.length)
+              return tryAlign(orig, trans, function () {
+                neteaseTry(cands, i + 1);
+              });
+          } catch (e) {}
+          neteaseTry(cands, i + 1);
+        }, 6);
+    }
+    neteaseSearch(query, function (cands) {
+      if (cands.length) return neteaseTry(cands, 0);
+      // Artist spelling may poison the search; retry title-only.
+      neteaseSearch(encodeURIComponent(meta.title), function (c2) {
+        if (c2.length) return neteaseTry(c2, 0);
+        qq();
+      });
+    });
     // 2) QQ Music (search key must include artist, else wrong version)
     function qq() {
       __httpGet('https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg' +
@@ -1527,6 +1546,14 @@
               return __normText(i.singer).indexOf(na) >= 0 ||
                 na.indexOf(__normText(i.singer)) >= 0;
             })[0] || null;
+            // Artist spelling mismatch: exact title is enough to try,
+            // the lyrics-overlap guard rejects wrong songs.
+            if (!pick) {
+              var nt = __normText(meta.title);
+              pick = items.filter(function (i) {
+                return __normText(i.name) === nt;
+              })[0] || null;
+            }
           } catch (e) {}
           if (!pick) return cb(null);
           __httpPost('https://u.y.qq.com/cgi-bin/musicu.fcg',

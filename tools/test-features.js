@@ -288,6 +288,49 @@ check('share button kept', out2f.includes('music-lyrics-share-button'));
 check('button strip keeps bilingual lyric',
   out2f.includes('約束は果たされない未だ\n约定至今仍未兑现'));
 
+// --- Stage 2g: artist spelling mismatch still uses human lyrics ---
+// YouTube Music "Hikaru Utada" vs NetEase "宇多田ヒカル": exact title
+// alone must be tried (lyrics-overlap guard rejects wrong songs).
+const utadaBody = new Uint8Array([
+  ...fld(9, [
+    ...str(4, 'Hikaru Utada'),
+    ...str(5, 'One Last Kiss'),
+    ...str(7, 'https://www.gstatic.com/youtube/media/ytm/images/' +
+      'ytm-logo-with-text-filled@3x.png'),
+  ]),
+  ...fld(2, fld(138681066, fld(3, fld(153515154,
+    fld(172660663, fld(1, fld(168777401, fld(5, fld(465160965,
+      fld(4, [
+        ...timedRun('初めてのルーブルは', 20542, 22559),
+        ...timedRun('なんてことは無かったわ', 22559, 24765),
+        ...timedRun('私だけのモナリザ', 24765, 26713),
+      ])))))))))),
+]);
+const done2g = run(utadaBody,
+  'https://youtubei.googleapis.com/youtubei/v1/get_panel',
+  (o, cb) => cb(new Error('no machine'), null, null),
+  (o, cb) => {
+    if (o.url.includes('music.163.com/api/search')) {
+      return cb(null, { status: 200 }, JSON.stringify({ result: { songs: [
+        { id: 1824020871, name: 'One Last Kiss',
+          artists: [{ name: '宇多田ヒカル' }] }] } }));
+    }
+    if (o.url.includes('music.163.com/api/song/lyric')) {
+      return cb(null, { status: 200 }, JSON.stringify({
+        lrc: { lyric: '[00:20.542]初めてのルーブルは\n' +
+          '[00:22.559]なんてことは無かったわ\n' +
+          '[00:24.765]私だけのモナリザ\n' },
+        tlyric: { lyric: '[00:20.542]第一次去卢浮宫时\n' +
+          '[00:22.559]并没有发生什么特别的事\n' +
+          '[00:24.765]因为独属于我的蒙娜丽莎\n' } }));
+    }
+    cb(new Error('unexpected ' + o.url), null, null);
+  });
+check('artist mismatch exactly one $done', done2g.length === 1);
+const out2g = dec.decode(done2g[0].body);
+check('artist mismatch uses human translation',
+  out2g.includes('初めてのルーブルは\n第一次去卢浮宫时'));
+
 // --- Stage 3: auto initial quality, manual override preserved ---
 const requestSrc = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'request.js'), 'utf8');
