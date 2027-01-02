@@ -1337,8 +1337,10 @@
   // paste another song's translation; any failure falls through to
   // the machine chain. Fail-open everywhere.
   function __normText(s) {
-    return (s || '').toLowerCase()
-      .replace(/[\s　、。！？!?.,，・「」『』()（）\-—~～'’"]/g, '');
+    // Panel text sometimes renders ー as 一 (赤いハ一ト) and LRC lines
+    // carry leading …; normalize both so text alignment still matches.
+    return (s || '').toLowerCase().replace(/一/g, 'ー')
+      .replace(/[\s　、。！？!?.,，・…「」『』()（）\-—~～'’"]/g, '');
   }
   function __parseLrc(text) {
     var out = [];
