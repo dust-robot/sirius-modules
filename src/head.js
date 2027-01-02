@@ -1438,7 +1438,11 @@
       translated[idx] = text;
       matched++;
     });
-    if (!todoIdx.length || matched / todoIdx.length < 0.6) return null;
+    // Coverage floor is 0.4, not higher: songs with many vocalization
+    // lines (oh-oh-oh…) have no human translation for those runs, so
+    // matched/todo legitimately sits near 0.5 (One Last Kiss: 30/59).
+    // The overlap guard above is the real wrong-song protection.
+    if (!todoIdx.length || matched / todoIdx.length < 0.4) return null;
     return translated;
   }
   function __humanLyrics(bytes, lines, runs, todoIdx, cb) {
