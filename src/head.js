@@ -260,9 +260,20 @@
     });
     return head + parts.join('') + '</body></timedtext>';
   }
-  function __httpPost(url, headers, body, cb) {
+  function __httpPost(url, headers, body, cb, timeout) {
     try {
-      $httpClient.post({ url: url, headers: headers, body: body, timeout: 12 },
+      $httpClient.post({ url: url, headers: headers, body: body,
+        timeout: timeout || 12 },
+        function (err, resp, data) {
+          if (err || !resp || resp.status !== 200) return cb(null);
+          cb(typeof data === 'string' ? data
+            : new TextDecoder().decode(__toBytes(data) || new Uint8Array(0)));
+        });
+    } catch (e) { cb(null); }
+  }
+  function __httpGet(url, headers, cb, timeout) {
+    try {
+      $httpClient.get({ url: url, headers: headers, timeout: timeout || 12 },
         function (err, resp, data) {
           if (err || !resp || resp.status !== 200) return cb(null);
           cb(typeof data === 'string' ? data
@@ -1225,8 +1236,9 @@
   // panel, so pre-translating the lyrics panel is the whole fix.
   // Renderer fields borrowed from your98k: timed lyrics 465160965
   // {4:content{1:runs{1:text},2:footer}}, description fallback
-  // 221496734 {3:description{1:runs{1:text}},10:footer}. Translation
-  // via Sirius Volcengine->Caiyun->gtx chain (not their gtx-only).
+  // 221496734 {3:description{1:runs{1:text}},10:footer}. Translation:
+  // human NetEase->QQ first (zh, timed runs), then Sirius
+  // Volcengine->Caiyun->gtx machine chain (not their gtx-only).
   // Bilingual append: original line + translated line. Fail-open.
   function __lyricRuns(renderer, contentNum) {
     var fields = parse(renderer);
@@ -1239,12 +1251,25 @@
     cf.forEach(function (f) {
       if (f.num !== 1 || f.wire !== 2) return;
       var rf = parse(f.payload);
-      var text = '';
+      var text = '', start = null;
       if (rf) {
         var t = __getFld(rf, 1);
         if (t) text = dec.decode(t);
+        // Timed run: field 2 = {1:start_ms, 2:end_ms, 3:{1:index}}
+        // (2027-01-02 device sample). Used to align human LRC
+        // translations from NetEase/QQ by timestamp.
+        var timing = __getFld(rf, 2);
+        if (timing) {
+          var tf = parse(timing);
+          if (tf) tf.forEach(function (x) {
+            if (x.num === 1 && x.wire === 0 && x.raw) {
+              var v = readVarint(x.raw, 1);
+              if (v) start = v[0];
+            }
+          });
+        }
       }
-      runs.push({ field: f, parts: rf, text: text });
+      runs.push({ field: f, parts: rf, text: text, start: start });
     });
     return runs.length ? { fields: fields, contentFields: cf, runs: runs } : null;
   }
@@ -1285,6 +1310,229 @@
     });
     return changed ? encode(fields) : bytes;
   }
+  // --- Human lyric translations: NetEase -> QQ -> machine chain ---
+  // User choice 2027-01-02. Both sources verified unauthenticated
+  // that day on 12 Japanese songs (12/12 with title+artist search).
+  // NetEase tlyric is community-translated, clean lines; QQ trans
+  // (musicu GetPlayLyricInfo, NOT the old lyric endpoint whose trans
+  // is empty) is TME official, finer splits with // placeholders.
+  // Alignment is by run start_ms vs LRC timestamps, guarded by an
+  // original-lyrics overlap check so a wrong-song match can never
+  // paste another song's translation; any failure falls through to
+  // the machine chain. Fail-open everywhere.
+  function __normText(s) {
+    return (s || '').toLowerCase()
+      .replace(/[\s　、。！？!?.,，・「」『』()（）\-—~～'’"]/g, '');
+  }
+  function __parseLrc(text) {
+    var out = [];
+    (text || '').split(/\r?\n/).forEach(function (line) {
+      var m, re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, stamps = [], last = 0;
+      while ((m = re.exec(line))) {
+        stamps.push(Math.round((+m[1] * 60 + parseFloat(m[2])) * 1000));
+        last = re.lastIndex;
+      }
+      if (!stamps.length) return;
+      var body = line.slice(last).trim();
+      if (!body || body === '//' || /著作权|作曲|作词|作詞|编曲|編曲/.test(body))
+        return;
+      stamps.forEach(function (ms) { out.push({ ms: ms, text: body }); });
+    });
+    return out.sort(function (a, b) { return a.ms - b.ms; });
+  }
+  function __b64Text(s) {
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz' +
+      '0123456789+/';
+    var bytes = [], buf = 0, bits = 0;
+    for (var i = 0; i < s.length; i++) {
+      var v = chars.indexOf(s[i]);
+      if (v < 0) continue;
+      buf = (buf << 6) | v; bits += 6;
+      if (bits >= 8) { bits -= 8; bytes.push((buf >> bits) & 255); }
+    }
+    return new TextDecoder().decode(new Uint8Array(bytes));
+  }
+  // Song title/artist from the lyrics share card in the panel EML:
+  // {4:artist, 5:title, 7:ytm-logo url}. Anchor on the logo URL and
+  // walk the two length-delimited fields before it.
+  function __songMeta(bytes) {
+    var logo = new TextEncoder().encode(
+      'https://www.gstatic.com/youtube/media/ytm/images/ytm-logo');
+    var at = __indexOfBytes(bytes, logo, 0);
+    if (at < 2) return null;
+    var colon = at - 2; // 0x3a <len> <url>
+    if (bytes[colon] !== 0x3a) return null;
+    function fieldBefore(end, tagByte) {
+      for (var p = end - 1; p >= Math.max(0, end - 300); p--) {
+        if (bytes[p] !== tagByte) continue;
+        var len = readVarint(bytes, p + 1);
+        if (len && len[1] + len[0] === end && len[0] > 0 && len[0] < 200)
+          return { start: p,
+            text: new TextDecoder().decode(bytes.subarray(len[1], end)) };
+      }
+      return null;
+    }
+    var title = fieldBefore(colon, 0x2a);
+    if (!title) return null;
+    var artist = fieldBefore(title.start, 0x22);
+    if (!artist) return null;
+    return { title: title.text, artist: artist.text };
+  }
+  // Align human LRC translation onto Music runs. Returns a full
+  // translated-lines array, or null when coverage/overlap is too
+  // weak to trust (wrong song, different edit, instrumental...).
+  function __alignHuman(lines, runs, todoIdx, origLrc, transLrc) {
+    if (!transLrc.length) return null;
+    var origNorm = origLrc.map(function (l) { return __normText(l.text); })
+      .filter(Boolean);
+    var overlap = 0;
+    todoIdx.forEach(function (idx) {
+      var n = __normText(lines[idx]);
+      if (!n) return;
+      for (var i = 0; i < origNorm.length; i++)
+        if (origNorm[i] && (origNorm[i].indexOf(n) >= 0 ||
+            n.indexOf(origNorm[i]) >= 0)) { overlap++; break; }
+    });
+    if (todoIdx.length && overlap / todoIdx.length < 0.3) return null;
+    var translated = lines.slice(), matched = 0;
+    var used = {};
+    todoIdx.forEach(function (idx) {
+      var start = runs[idx].start;
+      if (start == null) return;
+      var best = -1, bestDiff = 2501;
+      transLrc.forEach(function (l, i) {
+        var diff = Math.abs(l.ms - start);
+        if (diff < bestDiff) { bestDiff = diff; best = i; }
+      });
+      if (best < 0 || used[best]) return;
+      used[best] = true;
+      // QQ splits some lines: merge following trans lines that fall
+      // before the next run starts.
+      var text = transLrc[best].text;
+      var nextStart = null;
+      for (var j = idx + 1; j < runs.length; j++)
+        if (runs[j].start != null) { nextStart = runs[j].start; break; }
+      for (var k = best + 1; k < transLrc.length; k++) {
+        if (nextStart != null && transLrc[k].ms >= nextStart - 300) break;
+        if (transLrc[k].ms - start > 6000) break;
+        if (used[k]) break;
+        used[k] = true;
+        text += ' ' + transLrc[k].text;
+      }
+      translated[idx] = text;
+      matched++;
+    });
+    if (!todoIdx.length || matched / todoIdx.length < 0.6) return null;
+    return translated;
+  }
+  function __humanLyrics(bytes, lines, runs, todoIdx, cb) {
+    var meta = __songMeta(bytes);
+    if (!meta) return cb(null);
+    var cacheKey = 'sirius-lyric-' + meta.title + '|' + meta.artist;
+    try {
+      var saved = typeof $persistentStore !== 'undefined' &&
+        $persistentStore.read(cacheKey);
+      if (saved) {
+        var c = JSON.parse(saved);
+        if (c && Date.now() - c.t < 30 * 24 * 3600 * 1000) {
+          var hit = __alignHuman(lines, runs, todoIdx,
+            c.orig.map(function (x) { return { ms: x[0], text: x[1] }; }),
+            c.trans.map(function (x) { return { ms: x[0], text: x[1] }; }));
+          if (hit) return cb(hit);
+        }
+      }
+    } catch (e) {}
+    function store(orig, trans) {
+      try {
+        if (typeof $persistentStore !== 'undefined')
+          $persistentStore.write(JSON.stringify({ t: Date.now(),
+            orig: orig.map(function (x) { return [x.ms, x.text]; }),
+            trans: trans.map(function (x) { return [x.ms, x.text]; }) }),
+            cacheKey);
+      } catch (e) {}
+    }
+    function tryAlign(orig, trans, next) {
+      var out = __alignHuman(lines, runs, todoIdx, orig, trans);
+      if (out) { store(orig, trans); return cb(out); }
+      next();
+    }
+    var query = encodeURIComponent(meta.title + ' ' + meta.artist);
+    // 1) NetEase
+    __httpGet('https://music.163.com/api/search/get?s=' + query +
+      '&type=1&limit=5',
+      { Referer: 'https://music.163.com', 'User-Agent': 'Mozilla/5.0' },
+      function (data) {
+        var song = null;
+        try {
+          var songs = JSON.parse(data).result.songs || [];
+          var nt = __normText(meta.title), na = __normText(meta.artist);
+          var bestScore = -1;
+          songs.forEach(function (s) {
+            var score = 0;
+            var name = __normText(s.name);
+            if (name === nt) score += 4;
+            else if (name.indexOf(nt) >= 0 || nt.indexOf(name) >= 0)
+              score += 2;
+            (s.artists || []).forEach(function (a) {
+              var an = __normText(a.name);
+              if (an && (an === na || an.indexOf(na) >= 0 ||
+                  na.indexOf(an) >= 0)) score += 3;
+            });
+            if (score > bestScore) { bestScore = score; song = s; }
+          });
+          if (bestScore < 5) song = null;
+        } catch (e) {}
+        if (!song) return qq();
+        __httpGet('https://music.163.com/api/song/lyric?id=' + song.id +
+          '&lv=-1&kv=-1&tv=-1',
+          { Referer: 'https://music.163.com',
+            'User-Agent': 'Mozilla/5.0' },
+          function (data2) {
+            try {
+              var d = JSON.parse(data2);
+              var orig = __parseLrc(d.lrc && d.lrc.lyric);
+              var trans = __parseLrc(d.tlyric && d.tlyric.lyric);
+              if (trans.length) return tryAlign(orig, trans, qq);
+            } catch (e) {}
+            qq();
+          }, 6);
+      }, 6);
+    // 2) QQ Music (search key must include artist, else wrong version)
+    function qq() {
+      __httpGet('https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg' +
+        '?format=json&key=' + query,
+        { Referer: 'https://y.qq.com', 'User-Agent': 'Mozilla/5.0' },
+        function (data) {
+          var pick = null;
+          try {
+            var items = JSON.parse(data).data.song.itemlist || [];
+            var na = __normText(meta.artist);
+            pick = items.filter(function (i) {
+              return __normText(i.singer).indexOf(na) >= 0 ||
+                na.indexOf(__normText(i.singer)) >= 0;
+            })[0] || null;
+          } catch (e) {}
+          if (!pick) return cb(null);
+          __httpPost('https://u.y.qq.com/cgi-bin/musicu.fcg',
+            { 'Content-Type': 'application/json',
+              Referer: 'https://y.qq.com', 'User-Agent': 'Mozilla/5.0' },
+            JSON.stringify({ comm: { ct: 24, cv: 0 },
+              lyric: { method: 'GetPlayLyricInfo',
+                module: 'music.musichallSong.PlayLyricInfo',
+                param: { songID: +pick.id, trans: 1, roma: 0, qrc: 0 } } }),
+            function (data2) {
+              try {
+                var d = JSON.parse(data2).lyric.data;
+                var orig = __parseLrc(__b64Text(d.lyric || ''));
+                var trans = __parseLrc(__b64Text(d.trans || ''));
+                if (trans.length) return tryAlign(orig, trans,
+                  function () { cb(null); });
+              } catch (e) {}
+              cb(null);
+            }, 6);
+        }, 6);
+    }
+  }
   function __translateLyrics(bytes, result) {
     __asyncPending = true;
     var lang = __args().lyricLang || 'zh-Hans';
@@ -1319,6 +1567,30 @@
       }
     });
     if (!todo.length) return finish(null);
+    function applyTranslated(translated) {
+      var done = false;
+      var out = __rewriteTarget(bytes, target, function (payload) {
+        if (done) return null;
+        var parsed = __lyricRuns(payload, contentNum);
+        if (!parsed) return null;
+        done = true;
+        return __rebuildLyrics(parsed, contentNum, translated);
+      }, 0);
+      return finish(out);
+    }
+    // Human translations first for Chinese targets (NetEase -> QQ),
+    // machine chain as fallback (also the only path for other langs
+    // and when the panel carries no song meta / run timestamps).
+    if (lang.indexOf('zh') === 0 &&
+        collected.runs.some(function (r) { return r.start != null; })) {
+      return __humanLyrics(bytes, lines, collected.runs, todoIdx,
+        function (translated) {
+          if (translated) return applyTranslated(translated);
+          machine();
+        });
+    }
+    machine();
+    function machine() {
     var expanded = __expandLines(todo);
     var batches = [], cur = [], curLen = 0;
     expanded.flat.forEach(function (line) {
@@ -1335,15 +1607,7 @@
         var rebuiltLines = expanded.rebuild(results);
         var translated = lines.slice();
         todoIdx.forEach(function (idx, i) { translated[idx] = rebuiltLines[i]; });
-        var done = false;
-        var out = __rewriteTarget(bytes, target, function (payload) {
-          if (done) return null;
-          var parsed = __lyricRuns(payload, contentNum);
-          if (!parsed) return null;
-          done = true;
-          return __rebuildLyrics(parsed, contentNum, translated);
-        }, 0);
-        return finish(out);
+        return applyTranslated(translated);
       }
       __translateBatch(batches[bi], '', lang, function (out) {
         if (!out || out.length !== batches[bi].length) return finish(null);
@@ -1352,6 +1616,7 @@
         nextBatch();
       });
     })();
+    }
   }
   function __isLyricBrowse(bytes) {
     var lang = __args().lyricLang;

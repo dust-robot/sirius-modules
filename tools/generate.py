@@ -25,6 +25,11 @@ RULES = [
     "AND,((DOMAIN,youtubei.googleapis.com), (PROTOCOL,UDP)),REJECT",
     "DOMAIN,api.interpreter.caiyunai.com,Proxy",
     "DOMAIN,translate.volcengine.com,Proxy",
+    # Human lyric sources are domestic services: direct avoids
+    # geo/anti-bot trouble on foreign proxy exits.
+    "DOMAIN,music.163.com,DIRECT",
+    "DOMAIN,c.y.qq.com,DIRECT",
+    "DOMAIN,u.y.qq.com,DIRECT",
 ]
 ARG_JSON = 'argument="{"captionLang":"{{{captionLang}}}","blockUpload":{{{blockUpload}}},"blockImmersive":{{{blockImmersive}}},"blockShorts":{{{blockShorts}}},"blockAi":{{{blockAi}}},"blockGames":{{{blockGames}}},"blockStore":{{{blockStore}}},"blockVerticalLive":{{{blockVerticalLive}}},"jumpAhead":{{{jumpAhead}}},"lyricLang":"{{{lyricLang}}}","autoQuality":{{{autoQuality}}}"'
 REQ_ARG_JSON = 'argument="{"autoQuality":{{{autoQuality}}}"'
@@ -102,6 +107,9 @@ def quantumultx() -> str:
         "[filter_local]",
         "host, api.interpreter.caiyunai.com, proxy",
         "host, translate.volcengine.com, proxy",
+        "host, music.163.com, direct",
+        "host, c.y.qq.com, direct",
+        "host, u.y.qq.com, direct",
         "",
         "[rewrite_local]",
         *[r.replace(" _ reject-200", " url reject-200") for r in REWRITES[:4]],
@@ -175,6 +183,9 @@ def stash() -> str:
         "  - 'AND,((DOMAIN,youtubei.googleapis.com),(NETWORK,UDP)),REJECT'",
         "  - 'DOMAIN,api.interpreter.caiyunai.com,Proxy'",
         "  - 'DOMAIN,translate.volcengine.com,Proxy'",
+        "  - 'DOMAIN,music.163.com,DIRECT'",
+        "  - 'DOMAIN,c.y.qq.com,DIRECT'",
+        "  - 'DOMAIN,u.y.qq.com,DIRECT'",
         "http:",
         "  url-rewrite:",
         *[f"    - '{r.replace(' _ reject-200', ' - reject-200')}'" for r in REWRITES[:4]],

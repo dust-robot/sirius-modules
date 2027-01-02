@@ -29,7 +29,7 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 const str = (num, s) => fld(num, [...enc.encode(s)]);
 
-function run(body, url, httpPost) {
+function run(body, url, httpPost, httpGet) {
   const doneCalls = [];
   const sandbox = {
     console, setTimeout, clearTimeout, TextEncoder, TextDecoder, atob, btoa,
@@ -42,7 +42,7 @@ function run(body, url, httpPost) {
     $persistentStore: { read: () => null, write: () => {} },
     $notification: { post: () => {} },
     $httpClient: {
-      get: (o, cb) => cb(new Error('no'), null, null),
+      get: httpGet || ((o, cb) => cb(new Error('no'), null, null)),
       post: httpPost || ((o, cb) => cb(new Error('no'), null, null)),
     },
   };
@@ -166,6 +166,99 @@ const done2c = run(premiumBody,
   'https://youtubei.googleapis.com/youtubei/v1/get_panel');
 check('premium panel untouched',
   done2c.length === 1 && dec.decode(done2c[0].body).includes('Music Premium'));
+
+// --- Stage 2d: human translation NetEase first, QQ second ---
+// Timed runs + share-card meta {4:artist,5:title,7:ytm-logo url},
+// mirroring the 2027-01-02 device panel sample.
+function timedRun(text, start, end) {
+  return fld(1, [...str(1, text),
+    ...fld(2, [...varFld(1, start), ...varFld(2, end)])]);
+}
+const humanRenderer = fld(465160965, fld(4, [
+  ...timedRun('約束は果たされない未だ', 189690, 193187),
+  ...timedRun('でも手放さないぜ', 193187, 195105),
+  ...timedRun('今すぐに僕が貴方の手を握って明日を拓く', 195105, 200000),
+]));
+const humanBody = new Uint8Array([
+  ...fld(9, [
+    ...str(4, 'jo0ji'),
+    ...str(5, 'I-BULL - iburu'),
+    ...str(7, 'https://www.gstatic.com/youtube/media/ytm/images/' +
+      'ytm-logo-with-text-filled@3x.png'),
+  ]),
+  ...fld(2, fld(138681066, fld(3, fld(153515154,
+    fld(172660663, fld(1, fld(168777401, fld(5, humanRenderer)))))))),
+]);
+const neteaseLrc = '[03:09.690] 約束は果たされない未だ\n' +
+  '[03:13.187] でも手放さないぜ\n' +
+  '[03:15.105] 今すぐに僕が貴方の手を握って明日を拓く\n';
+const neteaseTlyric = '[by:test]\n[03:09.690]约定至今仍未兑现\n' +
+  '[03:13.187]但我绝不会放手\n' +
+  '[03:15.105]此刻让我握紧你的手 一同开拓明日\n';
+let humanVolcCalls = 0;
+const done2d = run(humanBody,
+  'https://youtubei.googleapis.com/youtubei/v1/get_panel',
+  (o, cb) => { humanVolcCalls++; cb(new Error('no'), null, null); },
+  (o, cb) => {
+    if (o.url.includes('music.163.com/api/search')) {
+      return cb(null, { status: 200 }, JSON.stringify({ result: { songs: [
+        { id: 3422546141, name: 'I-BULL - iburu',
+          artists: [{ name: 'jo0ji' }] }] } }));
+    }
+    if (o.url.includes('music.163.com/api/song/lyric')) {
+      return cb(null, { status: 200 }, JSON.stringify({
+        lrc: { lyric: neteaseLrc }, tlyric: { lyric: neteaseTlyric } }));
+    }
+    cb(new Error('unexpected ' + o.url), null, null);
+  });
+check('netease human exactly one $done', done2d.length === 1);
+const out2d = dec.decode(done2d[0].body);
+check('netease human translation used',
+  out2d.includes('約束は果たされない未だ\n约定至今仍未兑现') &&
+  out2d.includes('でも手放さないぜ\n但我绝不会放手') &&
+  out2d.includes('此刻让我握紧你的手 一同开拓明日'));
+check('netease human skips machine translation', humanVolcCalls === 0);
+
+// NetEase has no translation -> QQ official translation fills in.
+const qqTrans = '[ti:I-BULL]\n[03:09.92]往昔之约如今仍没有兑现\n' +
+  '[03:13.30]但我依然不会罢休\n[03:15.26]现在我将立马\n' +
+  '[03:17.36]紧握住你的手随之开辟明天\n';
+const done2e = run(humanBody,
+  'https://youtubei.googleapis.com/youtubei/v1/get_panel',
+  (o, cb) => {
+    if (o.url.includes('u.y.qq.com')) {
+      return cb(null, { status: 200 }, JSON.stringify({ lyric: { data: {
+        lyric: Buffer.from(neteaseLrc).toString('base64'),
+        trans: Buffer.from(qqTrans).toString('base64') } } }));
+    }
+    cb(new Error('no'), null, null);
+  },
+  (o, cb) => {
+    if (o.url.includes('music.163.com/api/search')) {
+      return cb(null, { status: 200 }, JSON.stringify({ result: { songs: [
+        { id: 1, name: 'I-BULL - iburu', artists: [{ name: 'jo0ji' }] }] } }));
+    }
+    if (o.url.includes('music.163.com/api/song/lyric')) {
+      return cb(null, { status: 200 }, JSON.stringify({
+        lrc: { lyric: neteaseLrc }, tlyric: { lyric: '' } }));
+    }
+    if (o.url.includes('smartbox_new')) {
+      check('qq search key includes artist',
+        decodeURIComponent(o.url).includes('jo0ji'));
+      return cb(null, { status: 200 }, JSON.stringify({ data: { song: {
+        itemlist: [{ id: '707328319', name: 'I-BULL - iburu',
+          singer: 'jo0ji' }] } } }));
+    }
+    cb(new Error('unexpected ' + o.url), null, null);
+  });
+check('qq human exactly one $done', done2e.length === 1);
+const out2e = dec.decode(done2e[0].body);
+check('qq human translation used after netease miss',
+  out2e.includes('約束は果たされない未だ\n往昔之约如今仍没有兑现') &&
+  out2e.includes('でも手放さないぜ\n但我依然不会罢休'));
+// QQ split last line into two LRC lines; both merge onto one run.
+check('qq split lines merged',
+  out2e.includes('现在我将立马 紧握住你的手随之开辟明天'));
 
 // --- Stage 3: auto initial quality, manual override preserved ---
 const requestSrc = fs.readFileSync(

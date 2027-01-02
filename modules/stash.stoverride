@@ -72,6 +72,9 @@ rules:
   - 'AND,((DOMAIN,youtubei.googleapis.com),(NETWORK,UDP)),REJECT'
   - 'DOMAIN,api.interpreter.caiyunai.com,Proxy'
   - 'DOMAIN,translate.volcengine.com,Proxy'
+  - 'DOMAIN,music.163.com,DIRECT'
+  - 'DOMAIN,c.y.qq.com,DIRECT'
+  - 'DOMAIN,u.y.qq.com,DIRECT'
 http:
   url-rewrite:
     - '^https?:\/\/[\w-]+\.googlevideo\.com\/(?!(dclk_video_ads|videoplayback\?)).+&oad - reject-200'
