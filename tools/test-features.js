@@ -38,7 +38,7 @@ function run(body, url, httpPost) {
     $response: { bodyBytes: body },
     $argument: '{"captionLang":"zh-Hans","blockAi":true,"blockGames":true,' +
       '"blockStore":true,"blockVerticalLive":true,"jumpAhead":true,' +
-      '"onTheGo":false,"lyricLang":"zh-Hans","autoQuality":1080}',
+      '"lyricLang":"zh-Hans","autoQuality":1080}',
     $persistentStore: { read: () => null, write: () => {} },
     $notification: { post: () => {} },
     $httpClient: {

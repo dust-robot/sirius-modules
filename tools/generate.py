@@ -26,7 +26,7 @@ RULES = [
     "DOMAIN,api.interpreter.caiyunai.com,Proxy",
     "DOMAIN,translate.volcengine.com,Proxy",
 ]
-ARG_JSON = 'argument="{"captionLang":"{{{captionLang}}}","blockUpload":{{{blockUpload}}},"blockImmersive":{{{blockImmersive}}},"blockShorts":{{{blockShorts}}},"blockAi":{{{blockAi}}},"blockGames":{{{blockGames}}},"blockStore":{{{blockStore}}},"blockVerticalLive":{{{blockVerticalLive}}},"jumpAhead":{{{jumpAhead}}},"onTheGo":{{{onTheGo}}},"lyricLang":"{{{lyricLang}}}","autoQuality":{{{autoQuality}}}"'
+ARG_JSON = 'argument="{"captionLang":"{{{captionLang}}}","blockUpload":{{{blockUpload}}},"blockImmersive":{{{blockImmersive}}},"blockShorts":{{{blockShorts}}},"blockAi":{{{blockAi}}},"blockGames":{{{blockGames}}},"blockStore":{{{blockStore}}},"blockVerticalLive":{{{blockVerticalLive}}},"jumpAhead":{{{jumpAhead}}},"lyricLang":"{{{lyricLang}}}","autoQuality":{{{autoQuality}}}"'
 REQ_ARG_JSON = 'argument="{"autoQuality":{{{autoQuality}}}"'
 
 OUT = Path(__file__).resolve().parent.parent / "modules"
@@ -37,7 +37,7 @@ def surge_like() -> str:
     lines = [
         "#!name=Sirius YouTube Premium",
         "#!desc=Youtube Ad Full blocker with PIP player",
-        "#!arguments=captionLang:zh-Hans, blockUpload:true, blockImmersive:false, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, onTheGo:true, lyricLang:zh-Hans, autoQuality:1080",
+        "#!arguments=captionLang:zh-Hans, blockUpload:true, blockImmersive:false, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, lyricLang:zh-Hans, autoQuality:1080",
         "",
         "[Rule]", *RULES, "",
         "[Url Rewrite]", *REWRITES, "",
@@ -68,14 +68,13 @@ def loon() -> str:
         "blockStore = switch,true,tag=隐藏商店",
         "blockVerticalLive = switch,true,tag=隐藏竖屏直播",
         "jumpAhead = switch,true,tag=精彩跳转",
-        "onTheGo = switch,true,tag=通勤模式",
         "lyricLang = select,zh-Hans,zh-Hant,en,ja,ko,off,tag=歌词翻译语言",
         "autoQuality = select,1080,720,480,1440,2160,0,type=number,tag=自动初始画质(0关闭)",
         "",
         "[Rule]", *RULES, "",
         "[Rewrite]", *REWRITES, "",
         "[Script]",
-        f"http-response {PATTERN} script-path={SCRIPT_URL}, requires-body=true, binary-body-mode=true, timeout=60, tag=youtube.response, argument=[{{captionLang}},{{blockUpload}},{{blockImmersive}},{{blockShorts}},{{blockAi}},{{blockGames}},{{blockStore}},{{blockVerticalLive}},{{jumpAhead}},{{onTheGo}},{{lyricLang}},{{autoQuality}}]",
+        f"http-response {PATTERN} script-path={SCRIPT_URL}, requires-body=true, binary-body-mode=true, timeout=60, tag=youtube.response, argument=[{{captionLang}},{{blockUpload}},{{blockImmersive}},{{blockShorts}},{{blockAi}},{{blockGames}},{{blockStore}},{{blockVerticalLive}},{{jumpAhead}},{{lyricLang}},{{autoQuality}}]",
         "",
         f"http-request {REQUEST_PATTERN} script-path={REQUEST_URL}, requires-body=true, binary-body-mode=true, timeout=10, tag=youtube.request, argument=[{{autoQuality}}]",
         "",
@@ -140,8 +139,7 @@ def _stash_arguments() -> list:
             ("blockGames", "隐藏游戏", "true"),
             ("blockStore", "隐藏商店", "true"),
             ("blockVerticalLive", "隐藏竖屏直播", "true"),
-            ("jumpAhead", "精彩跳转", "true"),
-            ("onTheGo", "通勤模式", "true")]:
+            ("jumpAhead", "精彩跳转", "true")]:
         lines += [f"  {name}:", "    type: switch",
                   f"    title: {title}", f"    default: {default}"]
     lines += ["  autoQuality:", "    type: select",
@@ -166,7 +164,6 @@ def stash() -> str:
            '\"blockStore\":${args.blockStore|json},'
            '\"blockVerticalLive\":${args.blockVerticalLive|json},'
            '\"jumpAhead\":${args.jumpAhead|json},'
-           '\"onTheGo\":${args.onTheGo|json},'
            '\"lyricLang\":${args.lyricLang|json},'
            '\"autoQuality\":${args.autoQuality|json}}')
     lines = [
