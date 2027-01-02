@@ -1,5 +1,8 @@
 name: 'Sirius YouTube Premium'
 desc: 'Youtube Ad Full blocker with PIP player'
+icon: 'https://raw.githubusercontent.com/dust-robot/sirius-modules/main/assets/icon.svg'
+version: '1.0.1'
+author: 'dust-robot'
 arguments-version: 1
 arguments:
   captionLang:
@@ -31,7 +34,7 @@ arguments:
   blockImmersive:
     type: switch
     title: 屏蔽沉浸模式入口
-    default: false
+    default: true
   blockShorts:
     type: switch
     title: 屏蔽Shorts

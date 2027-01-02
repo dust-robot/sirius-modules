@@ -1,10 +1,11 @@
 #!name=Sirius YouTube Premium
 #!desc=Youtube Ad Full blocker with PIP player
+#!icon=https://raw.githubusercontent.com/dust-robot/sirius-modules/main/assets/icon.svg
 
 [Argument]
 captionLang = select,zh-Hans,zh-Hant,en,ja,ko,off,tag=字幕翻译语言
 blockUpload = switch,true,tag=屏蔽上传按钮
-blockImmersive = switch,false,tag=屏蔽沉浸模式入口
+blockImmersive = switch,true,tag=屏蔽沉浸模式入口
 blockShorts = switch,true,tag=屏蔽Shorts
 blockAi = switch,true,tag=隐藏AI助手
 blockGames = switch,true,tag=隐藏游戏

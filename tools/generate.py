@@ -10,6 +10,8 @@ OWNER = 'dust-robot'
 REPO = 'sirius-modules'
 SCRIPT_URL = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/script/youtube.response.js"
 REQUEST_URL = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/script/youtube.request.js"
+ICON_URL = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/assets/icon.svg"
+VERSION = '1.0.1'
 REQUEST_PATTERN = r"^https:\/\/[\w-]+\.googlevideo\.com\/(initplayback|videoplayback)(\?(.*))?$"
 PATTERN = r"^https:\/\/(youtubei\.googleapis\.com\/youtubei\/v1\/(browse|streaming_browse|next|player|search|reel\/reel_watch_sequence|guide|account\/get_setting|get_watch|get_panel|comment\/perform_comment_action)|(www|s|music)\.youtube\.com\/api\/timedtext)(\?(.*))?$"
 HOSTS = "-redirector*.googlevideo.com,*.googlevideo.com,www.youtube.com,s.youtube.com,music.youtube.com,youtubei.googleapis.com"
@@ -42,7 +44,8 @@ def surge_like() -> str:
     lines = [
         "#!name=Sirius YouTube Premium",
         "#!desc=Youtube Ad Full blocker with PIP player",
-        "#!arguments=captionLang:zh-Hans, blockUpload:true, blockImmersive:false, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, lyricLang:zh-Hans, autoQuality:1080",
+        f"#!icon={ICON_URL}",
+        "#!arguments=captionLang:zh-Hans, blockUpload:true, blockImmersive:true, blockShorts:true, blockAi:true, blockGames:true, blockStore:true, blockVerticalLive:true, jumpAhead:true, lyricLang:zh-Hans, autoQuality:1080",
         "",
         "[Rule]", *RULES, "",
         "[Url Rewrite]", *REWRITES, "",
@@ -62,11 +65,12 @@ def loon() -> str:
     lines = [
         "#!name=Sirius YouTube Premium",
         "#!desc=Youtube Ad Full blocker with PIP player",
+        f"#!icon={ICON_URL}",
         "",
         "[Argument]",
         "captionLang = select,zh-Hans,zh-Hant,en,ja,ko,off,tag=字幕翻译语言",
         "blockUpload = switch,true,tag=屏蔽上传按钮",
-        "blockImmersive = switch,false,tag=屏蔽沉浸模式入口",
+        "blockImmersive = switch,true,tag=屏蔽沉浸模式入口",
         "blockShorts = switch,true,tag=屏蔽Shorts",
         "blockAi = switch,true,tag=隐藏AI助手",
         "blockGames = switch,true,tag=隐藏游戏",
@@ -141,7 +145,7 @@ def _stash_arguments() -> list:
         lines += [f"      - {{value: {v}, label: {l}}}" for v, l in lang]
     for name, title, default in [
             ("blockUpload", "屏蔽上传按钮", "true"),
-            ("blockImmersive", "屏蔽沉浸模式入口", "false"),
+            ("blockImmersive", "屏蔽沉浸模式入口", "true"),
             ("blockShorts", "屏蔽Shorts", "true"),
             ("blockAi", "隐藏AI助手", "true"),
             ("blockGames", "隐藏游戏", "true"),
@@ -177,6 +181,9 @@ def stash() -> str:
     lines = [
         "name: 'Sirius YouTube Premium'",
         "desc: 'Youtube Ad Full blocker with PIP player'",
+        f"icon: '{ICON_URL}'",
+        f"version: '{VERSION}'",
+        "author: 'dust-robot'",
         *_stash_arguments(),
         "rules:",
         "  - 'AND,((DOMAIN-SUFFIX,googlevideo.com),(NETWORK,UDP)),REJECT'",
