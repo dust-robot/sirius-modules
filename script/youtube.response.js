@@ -1284,8 +1284,24 @@
       run.field.payload = encode(parts);
       changed = true;
     });
+    // Drop the official translate toggle (content field 24:
+    // {479644279:{1:翻译 button, 2:已翻译 button}}, both pointing at
+    // the Premium upsell for non-Premium) and its "由 Google 翻译"
+    // footer (field 26). Bilingual lyrics make the button redundant
+    // and tapping it only opens the paywall. Share button (field 16)
+    // stays. Structure verified on 2027-01-02 device panel samples.
+    var contentFields = parsed.contentFields;
+    if (contentNum === 4) {
+      var kept = contentFields.filter(function (f) {
+        return f.num !== 24 && f.num !== 26;
+      });
+      if (kept.length !== contentFields.length) {
+        contentFields = kept;
+        changed = true;
+      }
+    }
     if (!changed) return null;
-    var content = encode(parsed.contentFields);
+    var content = encode(contentFields);
     var out = parsed.fields.map(function (f) {
       return f.num === contentNum && f.wire === 2
         ? __fld(contentNum, content) : f;
@@ -1566,7 +1582,6 @@
         todoIdx.push(i); todo.push(line);
       }
     });
-    if (!todo.length) return finish(null);
     function applyTranslated(translated) {
       var done = false;
       var out = __rewriteTarget(bytes, target, function (payload) {
@@ -1578,6 +1593,9 @@
       }, 0);
       return finish(out);
     }
+    // No translation needed/possible: still strip the translate
+    // button so the paywall entry never shows in the lyrics panel.
+    if (!todo.length) return applyTranslated(lines);
     // Human translations first for Chinese targets (NetEase -> QQ),
     // machine chain as fallback (also the only path for other langs
     // and when the panel carries no song meta / run timestamps).
@@ -1610,7 +1628,8 @@
         return applyTranslated(translated);
       }
       __translateBatch(batches[bi], '', lang, function (out) {
-        if (!out || out.length !== batches[bi].length) return finish(null);
+        if (!out || out.length !== batches[bi].length)
+          return applyTranslated(lines);
         results = results.concat(out);
         bi++;
         nextBatch();

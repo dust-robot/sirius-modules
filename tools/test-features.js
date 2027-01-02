@@ -260,6 +260,34 @@ check('qq human translation used after netease miss',
 check('qq split lines merged',
   out2e.includes('现在我将立马 紧握住你的手随之开辟明天'));
 
+// --- Stage 2f: official translate button removed, share kept ---
+// Content field 16 = share button, 24 = translate toggle
+// {479644279:{1:翻译,2:已翻译}}, 26 = 由 Google 翻译 footer
+// (2027-01-02 device panel sample).
+const btnRenderer = fld(465160965, fld(4, [
+  ...timedRun('約束は果たされない未だ', 189690, 193187),
+  ...fld(16, str(30, 'music-lyrics-share-button')),
+  ...fld(24, fld(479644279, [
+    ...fld(1, fld(461054335, str(3, '翻译'))),
+    ...fld(2, fld(461054335, str(3, '已翻译'))),
+  ])),
+  ...str(26, '由 Google 翻译'),
+]));
+const btnBody = new Uint8Array(fld(2, fld(138681066, fld(3,
+  fld(153515154, fld(172660663, fld(1, fld(168777401,
+    fld(5, btnRenderer)))))))));
+const done2f = run(btnBody,
+  'https://youtubei.googleapis.com/youtubei/v1/get_panel',
+  (o, cb) => cb(null, { status: 200 }, JSON.stringify({
+    translation: '约定至今仍未兑现', base_resp: { status_code: 0 } })));
+check('button strip exactly one $done', done2f.length === 1);
+const out2f = dec.decode(done2f[0].body);
+check('translate button removed',
+  !out2f.includes('已翻译') && !out2f.includes('由 Google 翻译'));
+check('share button kept', out2f.includes('music-lyrics-share-button'));
+check('button strip keeps bilingual lyric',
+  out2f.includes('約束は果たされない未だ\n约定至今仍未兑现'));
+
 // --- Stage 3: auto initial quality, manual override preserved ---
 const requestSrc = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'request.js'), 'utf8');
